@@ -29,6 +29,7 @@ public sealed class ToolboxPixelPaintViewModel : ObservableObject
     private PixelPaintViewRect _view = PixelPaintViewRect.Full;
     private WriteableBitmap? _preview;
     private string _statusText = string.Empty;
+    private bool _isStatusError;
     private bool _isRunning;
     private PixelPaintFitMode _fit = PixelPaintFitMode.Crop;
     private PixelPaintDitherMode _dither = PixelPaintDitherMode.Illustration;
@@ -106,6 +107,35 @@ public sealed class ToolboxPixelPaintViewModel : ObservableObject
 
     /// <summary>Gets a value indicating whether 有状态文案可显示。</summary>
     public bool HasStatusText => !string.IsNullOrEmpty(_statusText);
+
+    /// <summary>Gets a value indicating whether 状态文案是任务失败（连接/识别错误），视图据此标红。</summary>
+    public bool IsStatusError => _isStatusError;
+
+    /// <summary>记录一次任务失败：像素画页没有独立的信息行，失败文案落到状态行并标红。</summary>
+    /// <param name="message">失败文案。</param>
+    public void ReportTaskFailure(string message)
+    {
+        if (!_isStatusError)
+        {
+            _isStatusError = true;
+            OnPropertyChanged(nameof(IsStatusError));
+        }
+
+        StatusText = message;
+    }
+
+    /// <summary>清掉任务失败态（重新开始或成功时调用）。</summary>
+    public void ClearTaskFailure()
+    {
+        if (!_isStatusError)
+        {
+            return;
+        }
+
+        _isStatusError = false;
+        OnPropertyChanged(nameof(IsStatusError));
+        StatusText = string.Empty;
+    }
 
     /// <summary>Gets a value indicating whether 该页签的任务正在运行；运行中参数锁定。</summary>
     public bool IsRunning

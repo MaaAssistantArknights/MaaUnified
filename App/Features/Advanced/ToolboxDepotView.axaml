@@ -92,9 +92,11 @@
     </Style>
 
     <Style Selector="Button.toolbox-depot-action">
-      <Setter Property="Width" Value="198" />
-      <Setter Property="Height" Value="62" />
-      <Setter Property="Margin" Value="{DynamicResource MAA.Thickness.Toolbox.ButtonWideMargin}" />
+      <Setter Property="Width" Value="168" />
+      <Setter Property="Height" Value="46" />
+      <Setter Property="FontSize" Value="13" />
+      <Setter Property="Padding" Value="10,0" />
+      <Setter Property="Margin" Value="5,0" />
     </Style>
 
     <Style Selector="Grid.toolbox-depot-action-row">
@@ -186,12 +188,14 @@
           HorizontalAlignment="Center">
       <WrapPanel Classes="toolbox-depot-actions">
         <Button Classes="app-button app-secondary toolbox-depot-action"
+                IsEnabled="{Binding HasDepotResult}"
                 Click="OnDepotExportArkPlannerClick">
           <TextBlock Text="{Binding DepotExportArkPlannerText}"
                      TextAlignment="Center"
                      TextWrapping="Wrap" />
         </Button>
         <Button Classes="app-button app-secondary toolbox-depot-action"
+                IsEnabled="{Binding HasDepotResult}"
                 Click="OnDepotExportLoliconClick">
           <TextBlock Text="{Binding DepotExportLoliconText}"
                      TextAlignment="Center"
@@ -209,6 +213,7 @@
                  MaxWidth="220"
                  VerticalAlignment="Center"
                  Classes="app-caption subtle long-wrap"
+                 Classes.state-error="{Binding IsDepotInfoError}"
                  Text="{Binding DepotInfo}"
                  IsVisible="{Binding HasDepotInfo}" />
     </Grid>

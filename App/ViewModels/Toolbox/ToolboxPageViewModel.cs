@@ -138,6 +138,7 @@ public sealed class ToolboxPageViewModel : PageViewModelBase
         nameof(DepotStartRecognitionText),
         nameof(RecruitPotentialTip),
         nameof(OperBoxCopyToClipboardText),
+        nameof(OperBoxExportMenuText),
         nameof(OperBoxExportActionText),
         nameof(OperBoxTipText),
         nameof(OperBoxNotHaveHeader),
@@ -159,6 +160,7 @@ public sealed class ToolboxPageViewModel : PageViewModelBase
         nameof(GachaWarningText),
         nameof(DialogLanguage),
         nameof(PeepTip),
+        nameof(PeepStatusText),
         nameof(PeepCommandText),
         nameof(PeepTargetFpsText),
         nameof(ShowPeepTip),
@@ -209,6 +211,8 @@ public sealed class ToolboxPageViewModel : PageViewModelBase
     private string _operBoxDataSource = "local";
     private bool _loadingBridgeSettings;
     private ToolboxToolKind? _activeTool;
+    private ToolboxToolKind? _infoErrorTool;
+    private string _peepErrorText = string.Empty;
     private IDisposable? _toolActivityLease;
     private string _lastDispatchedParameterSummary = string.Empty;
     private string _currentLanguage = UiLanguageCatalog.DefaultLanguage;
@@ -231,6 +235,12 @@ public sealed class ToolboxPageViewModel : PageViewModelBase
     private string _lastExecutionErrorCode = string.Empty;
     private DateTimeOffset? _lastExecutionAt;
     private ToolboxToolKind? _hoveredStopTool;
+    // 每次派发自增；用户点停止时把当时的值记进 _userStoppedRunGeneration。
+    // 停止会抬高 session 的连接 generation，让在途 Connect 以 ConnectTimeout/superseded
+    // 失败返回：这两个值用来判断「这次失败是我刚点停止造成的连带结果」，不当错误上报。
+    private int _toolRunGeneration;
+    private int _userStoppedRunGeneration;
+    private int _finalizedRunGeneration;
 
     private string _recruitInfo = string.Empty;
     private bool _chooseLevel3 = true;
@@ -288,6 +298,7 @@ public sealed class ToolboxPageViewModel : PageViewModelBase
     private readonly List<ToolboxNamedOption> _reclamationModeOptions = [];
     private readonly List<ToolboxNamedOption> _reclamationIncrementModeOptions = [];
     private readonly List<ToolboxNamedOption> _operBoxExportFormatOptions = [];
+    private readonly List<ToolboxNamedOption> _operBoxFileExportFormatOptions = [];
     private int _operBoxExportFormatValue;
 
     public ToolboxPageViewModel(
@@ -433,6 +444,9 @@ public sealed class ToolboxPageViewModel : PageViewModelBase
     public string DepotStartRecognitionText => ResolveRecognitionActionText(ToolboxToolKind.Depot);
 
     public string OperBoxCopyToClipboardText => T("Toolbox.OperBox.CopyToClipboard", "Copy to clipboard");
+
+    /// <summary>Gets 导出按钮文案：悬停该按钮展开文件格式下拉。</summary>
+    public string OperBoxExportMenuText => T("Toolbox.OperBox.Export", "Export");
 
     public string OperBoxExportActionText => IsOperBoxExportFileFormat
         ? T("Toolbox.OperBox.Export.ToFile", "Export to file")
@@ -1137,6 +1151,12 @@ public sealed class ToolboxPageViewModel : PageViewModelBase
 
     public string PeepTip => T("Toolbox.Tip.Peep", "Peek through MAA's eyes?");
 
+    /// <summary>Gets 视频识别页中间的提示行：有失败文案时显示失败，否则显示普通提示。</summary>
+    public string PeepStatusText => _peepErrorText.Length > 0 ? _peepErrorText : PeepTip;
+
+    /// <summary>Gets 视频识别提示行是否处于失败态。</summary>
+    public bool IsPeepInfoError => _infoErrorTool == ToolboxToolKind.VideoRecognition;
+
     public bool ShowPeepTip => !Peeping;
 
     public bool ShowPeepPreview => Peeping && PeepImage is not null;
@@ -1241,6 +1261,21 @@ public sealed class ToolboxPageViewModel : PageViewModelBase
         get => _miniGameTip;
         private set => SetProperty(ref _miniGameTip, value);
     }
+
+    /// <summary>Gets 招募识别信息行是否处于失败态（视图用红色强调，避免失败只在主界面弹框）。</summary>
+    public bool IsRecruitInfoError => _infoErrorTool == ToolboxToolKind.Recruit;
+
+    /// <summary>Gets 干员识别信息行是否处于失败态。</summary>
+    public bool IsOperBoxInfoError => _infoErrorTool == ToolboxToolKind.OperBox;
+
+    /// <summary>Gets 仓库识别信息行是否处于失败态。</summary>
+    public bool IsDepotInfoError => _infoErrorTool == ToolboxToolKind.Depot;
+
+    /// <summary>Gets 抽卡信息行是否处于失败态。</summary>
+    public bool IsGachaInfoError => _infoErrorTool == ToolboxToolKind.Gacha;
+
+    /// <summary>Gets 小游戏提示行是否处于失败态。</summary>
+    public bool IsMiniGameTipError => _infoErrorTool == ToolboxToolKind.MiniGame;
 
     public bool IsMiniGameSecretFront => string.Equals(MiniGameTaskName, MiniGameSecretFrontTaskName, StringComparison.Ordinal);
 
@@ -1571,6 +1606,11 @@ public sealed class ToolboxPageViewModel : PageViewModelBase
     // Markdown file and CSV file; values mirror the persisted WPF ints.
     public IReadOnlyList<ToolboxNamedOption> OperBoxExportFormatOptions => _operBoxExportFormatOptions;
 
+    /// <summary>
+    /// Gets 展开下拉时可选的文件导出格式（JSON / Markdown / CSV）；剪贴板拆成独立按钮，不再进下拉。
+    /// </summary>
+    public IReadOnlyList<ToolboxNamedOption> OperBoxFileExportFormatOptions => _operBoxFileExportFormatOptions;
+
     public ToolboxNamedOption? SelectedOperBoxExportFormatOption
     {
         get => _operBoxExportFormatOptions.FirstOrDefault(
@@ -1618,6 +1658,13 @@ public sealed class ToolboxPageViewModel : PageViewModelBase
     /// value; file actions write it as UTF-8 with BOM like WPF ExportOperBoxToFile.
     /// </summary>
     public string OperBoxExportText => BuildOperBoxExportText();
+
+    /// <summary>
+    /// Gets 复制到剪贴板的文本：与 WPF ExportOperBoxToClipboard 一致，固定 JSON，不受下拉记忆的格式影响。
+    /// </summary>
+    public string OperBoxClipboardText => CanExportOperBox
+        ? FormatOperBoxExport(BuildOperBoxExportItems(), 0)
+        : string.Empty;
 
     /// <summary>记录一次成功的干员识别导出（WPF ExportOperBoxTo* → OperatorRoster）。</summary>
     public void NotifyOperBoxExported()
@@ -2353,6 +2400,7 @@ public sealed class ToolboxPageViewModel : PageViewModelBase
                 return;
             }
 
+            var runGeneration = ++_toolRunGeneration;
             var keepRunOwner = false;
             var keepActivityLease = false;
             try
@@ -2375,6 +2423,13 @@ public sealed class ToolboxPageViewModel : PageViewModelBase
                 var readyResult = await EnsureConnectedAsync(cancellationToken);
                 if (!readyResult.Success)
                 {
+                    // 连接阶段点停止同样会让在途 Connect 以 superseded 失败，按停止收尾而不是报错
+                    if (cancellationToken.IsCancellationRequested || IsStopInducedFailure(runGeneration))
+                    {
+                        await ApplyManualStopAsync(ToolboxToolKind.VideoRecognition, runGeneration);
+                        return;
+                    }
+
                     await ApplyFailureAsync(ToolboxToolKind.VideoRecognition, readyResult, "peep-connect", cancellationToken);
                     return;
                 }
@@ -2420,12 +2475,29 @@ public sealed class ToolboxPageViewModel : PageViewModelBase
                 ExecutionState = ToolboxExecutionState.Succeeded;
                 LastExecutionErrorCode = string.Empty;
                 LastExecutionAt = DateTimeOffset.Now;
+                return;
+            }
+
+            // 自动启动的 peep / 小游戏 / 像素画 / 抽卡在连接阶段还不算 _activeTool，
+            // 但 run owner 已在手上：同样要落停止意图并真的把连接掐掉，否则只能干等。
+            if (Runtime.SessionService.IsRunOwner(ToolboxRunOwner))
+            {
+                var pendingGeneration = MarkUserStopRequested();
+                await Runtime.ToolboxFeatureService.StopAsync(cancellationToken);
+                // 停止与 connect 完成赛跑时 _activeTool 可能刚被置位，这里补齐收尾。
+                if (_activeTool is { } racedTool)
+                {
+                    await ApplyManualStopAsync(racedTool, pendingGeneration);
+                }
             }
 
             return;
         }
 
         var activeTool = _activeTool.Value;
+        // 先落停止意图再动手：StopAsync 会顶掉在途 Connect，让跳转中的 DispatchToolAsync
+        // 以 superseded（ConnectTimeout）返回；没有这个标记就会被当成真实连接失败弹框。
+        var runGeneration = MarkUserStopRequested();
         var stopResult = await Runtime.ToolboxFeatureService.StopAsync(cancellationToken);
         if (!stopResult.Success)
         {
@@ -2433,11 +2505,97 @@ public sealed class ToolboxPageViewModel : PageViewModelBase
             return;
         }
 
-        CompleteActiveToolRun(
-            activeTool,
-            success: false,
-            ManualStoppedText,
-            UiErrorCode.ToolboxExecutionCancelled);
+        await ApplyManualStopAsync(activeTool, runGeneration);
+    }
+
+    /// <summary>
+    /// 记录「用户刚刚点了停止」，返回当时的派发代次；连接阶段的连带失败凭它识别为预期内停止。
+    /// </summary>
+    private int MarkUserStopRequested()
+    {
+        var generation = Volatile.Read(ref _toolRunGeneration);
+        Volatile.Write(ref _userStoppedRunGeneration, generation);
+        return generation;
+    }
+
+    /// <summary>
+    /// 判断某个派发代次的失败是否由用户停止引起（同代次且已记录停止意图）。
+    /// </summary>
+    private bool IsStopInducedFailure(int runGeneration)
+        => runGeneration != 0
+            && runGeneration == Volatile.Read(ref _userStoppedRunGeneration);
+
+    /// <summary>在途连接被更新的连接/操作顶掉：按取消收尾，不弹错误框。</summary>
+    private static bool IsSupersededConnectFailure(UiOperationResult result)
+        => result.Message?.Contains("superseded", StringComparison.OrdinalIgnoreCase) == true;
+
+    /// <summary>把被更新的连接/操作顶掉的执行按「已取消」收尾，避免把顶掉当成连接失败。</summary>
+    private async Task ApplySupersededAsync(ToolboxToolKind tool, int runGeneration)
+    {
+        if (Interlocked.Exchange(ref _finalizedRunGeneration, runGeneration) == runGeneration)
+        {
+            return;
+        }
+
+        var message = T("Toolbox.Status.Superseded", "Superseded by a newer connection or operation; this run was cancelled.");
+        ResultText = message;
+        LastExecutionErrorCode = UiErrorCode.ToolboxExecutionCancelled;
+        LastExecutionAt = DateTimeOffset.Now;
+        if (!IsToolboxBusy)
+        {
+            ExecutionState = ToolboxExecutionState.Failed;
+        }
+
+        ApplyStoppedStatusToTool(tool, message);
+        ExecutionHistory.Insert(0, ToolExecutionRecord.Failed(
+            GetToolDisplayName(tool),
+            BuildParameterSummary(CurrentToolParameters),
+            BuildResultSummary(message),
+            UiErrorCode.ToolboxExecutionCancelled));
+        TrimExecutionHistory();
+        await PersistExecutionHistoryAsync(CancellationToken.None);
+    }
+
+    /// <summary>
+    /// 把一次被手动停止打断的执行按「已停止」收尾：状态与历史记录都落成 cancelled，
+    /// 不进入 <see cref="ApplyFailureAsync"/>，因此不会弹错误框。
+    /// </summary>
+    /// <param name="tool">被打断的工具。</param>
+    /// <param name="runGeneration">该次派发的代次；同一代次只收尾一次，避免停止按钮与跳转链路各写一条历史。</param>
+    /// <returns>Task</returns>
+    private async Task ApplyManualStopAsync(ToolboxToolKind tool, int runGeneration)
+    {
+        if (Interlocked.Exchange(ref _finalizedRunGeneration, runGeneration) == runGeneration)
+        {
+            return;
+        }
+
+        if (_activeTool is not null)
+        {
+            CompleteActiveToolRun(
+                tool,
+                success: false,
+                ManualStoppedText,
+                UiErrorCode.ToolboxExecutionCancelled);
+            return;
+        }
+
+        // 连接阶段停止时 _activeTool 还没置位（MiniGame / PixelPaint / Gacha 都是先连接后
+        // 转执行），CompleteActiveToolRun 会直接返回，这里补齐同样的收尾。
+        Runtime.SessionService.EndRun(ToolboxRunOwner);
+        ClearActiveToolState(tool);
+        ExecutionState = ToolboxExecutionState.Failed;
+        ResultText = ManualStoppedText;
+        LastExecutionErrorCode = UiErrorCode.ToolboxExecutionCancelled;
+        LastExecutionAt = DateTimeOffset.Now;
+        ApplyStoppedStatusToTool(tool, ManualStoppedText);
+        ExecutionHistory.Insert(0, ToolExecutionRecord.Failed(
+            GetToolDisplayName(tool),
+            BuildParameterSummary(CurrentToolParameters),
+            BuildResultSummary(ManualStoppedText),
+            UiErrorCode.ToolboxExecutionCancelled));
+        TrimExecutionHistory();
+        await PersistExecutionHistoryAsync(CancellationToken.None);
     }
 
     public void AgreeGachaDisclaimer()
@@ -2517,21 +2675,53 @@ public sealed class ToolboxPageViewModel : PageViewModelBase
                     UiErrorCode.ToolboxExecutionCancelled);
                 break;
             case "TaskChainError":
-                if (_activeTool == ToolboxToolKind.Recruit)
-                {
-                    RecruitInfo = T(
-                        "Toolbox.Error.RecruitFailed",
-                        "Recruit recognition failed. Check current screen and connection status.");
-                }
-
                 QueueToolboxExternalErrorNotification(callbackEnvelope.TaskChain);
                 CompleteActiveToolRun(
                     _activeTool.Value,
                     success: false,
-                    T("Toolbox.Error.ExecutionFailedDefault", "Tool execution failed."),
+                    BuildToolChainFailureMessage(_activeTool.Value, callbackEnvelope),
                     UiErrorCode.ToolboxExecutionFailed);
                 break;
         }
+    }
+
+    /// <summary>
+    /// 识别失败时给小工具页信息行用的文案：按工具名本地化，GPU 掉卡 / 内存不足沿用主队列的
+    /// 专用提示，其余给「XX 识别失败，请检查当前界面与连接状态」。
+    /// </summary>
+    private string BuildToolChainFailureMessage(ToolboxToolKind tool, SessionCallbackEnvelope callback)
+    {
+        var details = callback.Payload?["details"] as JsonObject;
+        var exceptionKind = details is null ? string.Empty : ReadString(details, "error");
+        switch (exceptionKind)
+        {
+            case "GpuDeviceRemoved":
+                return string.Format(
+                    CultureInfo.InvariantCulture,
+                    GetRootText(
+                        "GpuDeviceRemovedRestartRequired",
+                        "The {0} task stopped because the GPU inference device became unavailable. {key=RestartRecommendation}"),
+                    GetToolDisplayName(tool));
+            case "OutOfMemory":
+                return string.Format(
+                    CultureInfo.InvariantCulture,
+                    GetRootText(
+                        "OutOfMemoryError",
+                        "The {0} task stopped due to insufficient memory. Close some programs or restart MAA and try again"),
+                    GetToolDisplayName(tool));
+        }
+
+        if (tool == ToolboxToolKind.Recruit)
+        {
+            return T(
+                "Toolbox.Error.RecruitFailed",
+                "Recruit recognition failed. Check current screen and connection status.");
+        }
+
+        return string.Format(
+            CultureInfo.InvariantCulture,
+            T("Toolbox.Error.ToolFailed", "{0} failed. Check the current screen and connection status."),
+            GetToolDisplayName(tool));
     }
 
     internal Task HandleCallbackAsync(CoreCallbackEvent callback)
@@ -2667,6 +2857,10 @@ public sealed class ToolboxPageViewModel : PageViewModelBase
 
         await PersistBridgeSettingsForToolAsync(tool, cancellationToken);
 
+        var runGeneration = ++_toolRunGeneration;
+        // 重新发起即清掉上一次的失败红字，避免旧错误一直挂在小工具页上。
+        SetToolInfoError(tool, isError: false);
+
         if (transitionBeforeConnect)
         {
             prepareUiAction();
@@ -2676,12 +2870,28 @@ public sealed class ToolboxPageViewModel : PageViewModelBase
         var connectResult = await EnsureConnectedAsync(cancellationToken);
         if (!connectResult.Success)
         {
+            // 连接阶段用户点停止会把在途 Connect 顶掉（superseded / ConnectTimeout），
+            // 也可能直接取消本方法的 cancellationToken：两者都是预期内的手动停止。
+            if (cancellationToken.IsCancellationRequested || IsStopInducedFailure(runGeneration))
+            {
+                await ApplyManualStopAsync(tool, runGeneration);
+                return;
+            }
+
+            // 被别处发起的连接顶掉：本次执行没有真正开始，按取消收尾，不弹错误框也不记失败。
+            if (IsSupersededConnectFailure(connectResult))
+            {
+                Runtime.SessionService.EndRun(ToolboxRunOwner);
+                ClearActiveToolState(tool);
+                await ApplySupersededAsync(tool, runGeneration);
+                return;
+            }
+
             Runtime.SessionService.EndRun(ToolboxRunOwner);
             ClearActiveToolState(tool);
             await ApplyFailureAsync(tool, connectResult, "connect", cancellationToken);
             return;
         }
-
         if (!transitionBeforeConnect)
         {
             prepareUiAction();
@@ -2695,15 +2905,7 @@ public sealed class ToolboxPageViewModel : PageViewModelBase
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
-            Runtime.SessionService.EndRun(ToolboxRunOwner);
-            ClearActiveToolState(tool);
-            await ApplyFailureAsync(
-                tool,
-                UiOperationResult.Fail(
-                    UiErrorCode.ToolboxExecutionCancelled,
-                    T("Toolbox.Error.ToolExecutionCancelled", "Tool execution cancelled.")),
-                "dispatch-cancelled",
-                CancellationToken.None);
+            await ApplyManualStopAsync(tool, runGeneration);
             return;
         }
         catch (Exception ex)
@@ -2720,6 +2922,17 @@ public sealed class ToolboxPageViewModel : PageViewModelBase
 
         if (!dispatchResult.Success || dispatchResult.Value is null)
         {
+            // 派发被手动停止打断时同样是预期内结果，不按失败上报。
+            if (IsStopInducedFailure(runGeneration)
+                || string.Equals(
+                    dispatchResult.Error?.Code,
+                    UiErrorCode.ToolboxExecutionCancelled,
+                    StringComparison.Ordinal))
+            {
+                await ApplyManualStopAsync(tool, runGeneration);
+                return;
+            }
+
             Runtime.SessionService.EndRun(ToolboxRunOwner);
             ClearActiveToolState(tool);
             await ApplyFailureAsync(tool, dispatchResult.ToUntyped(), "dispatch", cancellationToken);
@@ -2837,6 +3050,7 @@ public sealed class ToolboxPageViewModel : PageViewModelBase
         ExecutionState = ToolboxExecutionState.Executing;
         LastExecutionErrorCode = string.Empty;
         LastExecutionAt = null;
+        SetToolInfoError(tool, isError: false);
         PixelPaint.SetRunning(tool == ToolboxToolKind.PixelPaint);
         OnPropertyChanged(nameof(IsMiniGameRunning));
         OnPropertyChanged(nameof(CanEditMiniGameOptions));
@@ -3027,6 +3241,12 @@ public sealed class ToolboxPageViewModel : PageViewModelBase
             }
 
             lastFailure = result;
+
+            // 用户已经点了停止：不要再挨个候选地址重试，直接把这次失败交回上层按停止收尾。
+            if (cancellationToken.IsCancellationRequested || IsStopInducedFailure(Volatile.Read(ref _toolRunGeneration)))
+            {
+                break;
+            }
         }
 
         return lastFailure ?? UiOperationResult.Fail(
@@ -4061,10 +4281,6 @@ public sealed class ToolboxPageViewModel : PageViewModelBase
         {
             _gachaTipTimer.Stop();
             IsGachaInProgress = false;
-            if (!success)
-            {
-                GachaInfo = message;
-            }
         }
 
         if (_peepWasAutoStarted)
@@ -4077,9 +4293,16 @@ public sealed class ToolboxPageViewModel : PageViewModelBase
         ResultText = message;
         LastExecutionErrorCode = errorCode;
         LastExecutionAt = DateTimeOffset.Now;
-        if (!success && string.Equals(errorCode, UiErrorCode.ToolboxExecutionCancelled, StringComparison.Ordinal))
+        if (success)
         {
-            ApplyStoppedStatusToTool(tool, message);
+            SetToolInfoError(tool, isError: false);
+        }
+        else
+        {
+            // 失败必须落到对应小工具页的信息行（之前只在主界面弹框/记日志，页面里看不到），
+            // 手动停止属于预期内收尾，不按失败态标红。
+            var cancelled = string.Equals(errorCode, UiErrorCode.ToolboxExecutionCancelled, StringComparison.Ordinal);
+            ApplyStoppedStatusToTool(tool, message, isError: !cancelled);
         }
 
         ExecutionHistory.Insert(0, success
@@ -4113,8 +4336,9 @@ public sealed class ToolboxPageViewModel : PageViewModelBase
         return _hoveredStopTool == tool && _activeTool == tool && IsExecuting;
     }
 
-    private void ApplyStoppedStatusToTool(ToolboxToolKind tool, string message)
+    private void ApplyStoppedStatusToTool(ToolboxToolKind tool, string message, bool isError = false)
     {
+        SetToolInfoError(tool, isError);
         switch (tool)
         {
             case ToolboxToolKind.Recruit:
@@ -4131,6 +4355,59 @@ public sealed class ToolboxPageViewModel : PageViewModelBase
                 break;
             case ToolboxToolKind.MiniGame:
                 MiniGameTip = message;
+                break;
+            case ToolboxToolKind.VideoRecognition:
+                _peepErrorText = isError ? message : string.Empty;
+                OnPropertyChanged(nameof(PeepStatusText));
+                break;
+            case ToolboxToolKind.PixelPaint:
+                if (isError)
+                {
+                    PixelPaint.ReportTaskFailure(message);
+                }
+                else
+                {
+                    PixelPaint.ClearTaskFailure();
+                }
+
+                break;
+        }
+    }
+
+    /// <summary>记录当前信息行是否失败态：失败用红色显示，成功/重新开始时清掉。</summary>
+    private void SetToolInfoError(ToolboxToolKind tool, bool isError)
+    {
+        if (!isError)
+        {
+            ClearToolInfoErrorText(tool);
+        }
+
+        var next = isError ? tool : (_infoErrorTool == tool ? null : _infoErrorTool);
+        if (_infoErrorTool == next)
+        {
+            return;
+        }
+
+        _infoErrorTool = next;
+        OnPropertyChanged(nameof(IsRecruitInfoError));
+        OnPropertyChanged(nameof(IsOperBoxInfoError));
+        OnPropertyChanged(nameof(IsDepotInfoError));
+        OnPropertyChanged(nameof(IsGachaInfoError));
+        OnPropertyChanged(nameof(IsMiniGameTipError));
+        OnPropertyChanged(nameof(IsPeepInfoError));
+    }
+
+    /// <summary>重新开始/成功时清掉那些没有独立信息属性的工具错误文案。</summary>
+    private void ClearToolInfoErrorText(ToolboxToolKind tool)
+    {
+        switch (tool)
+        {
+            case ToolboxToolKind.VideoRecognition when _peepErrorText.Length > 0:
+                _peepErrorText = string.Empty;
+                OnPropertyChanged(nameof(PeepStatusText));
+                break;
+            case ToolboxToolKind.PixelPaint:
+                PixelPaint.ClearTaskFailure();
                 break;
         }
     }
@@ -4164,7 +4441,7 @@ public sealed class ToolboxPageViewModel : PageViewModelBase
         LastExecutionAt = DateTimeOffset.Now;
         if (tool is not null)
         {
-            ApplyStoppedStatusToTool(tool.Value, formatted);
+            ApplyStoppedStatusToTool(tool.Value, formatted, isError: true);
         }
         if (!IsToolboxBusy)
         {
@@ -4172,7 +4449,7 @@ public sealed class ToolboxPageViewModel : PageViewModelBase
         }
 
         ExecutionHistory.Insert(0, ToolExecutionRecord.Failed(
-            ToolNameOf(tool),
+            ToolDisplayNameOf(tool),
             BuildParameterSummary(CurrentToolParameters),
             BuildResultSummary(formatted),
             errorCode));
@@ -4209,13 +4486,19 @@ public sealed class ToolboxPageViewModel : PageViewModelBase
         }
 
         ExecutionHistory.Insert(0, ToolExecutionRecord.Failed(
-            ToolNameOf(tool),
+            ToolDisplayNameOf(tool),
             BuildParameterSummary(CurrentToolParameters),
             BuildResultSummary(formatted),
             errorCode));
         TrimExecutionHistory();
         await PersistExecutionHistoryAsync(cancellationToken);
         LastErrorMessage = formatted;
+        if (tool is not null)
+        {
+            // 忙碌类失败同样要落到被请求工具的信息行，不能只在弹框里出现。
+            ApplyStoppedStatusToTool(tool.Value, formatted, isError: true);
+        }
+
         await ShowToolboxBusyDialogAsync(normalized, cancellationToken);
     }
 
@@ -5576,7 +5859,13 @@ public sealed class ToolboxPageViewModel : PageViewModelBase
         _operBoxExportFormatOptions.Add(new ToolboxNamedOption(
             T("Toolbox.OperBox.Export.Csv", "Export CSV"),
             "3"));
+
+        // 下拉只列文件格式：剪贴板已是独立按钮，格式 0 不再作为可选项出现，
+        // 记忆值命中的仍是同一批 ToolboxNamedOption 实例（按 Value 匹配）
+        _operBoxFileExportFormatOptions.Clear();
+        _operBoxFileExportFormatOptions.AddRange(_operBoxExportFormatOptions.Skip(1));
         OnPropertyChanged(nameof(OperBoxExportFormatOptions));
+        OnPropertyChanged(nameof(OperBoxFileExportFormatOptions));
         OnPropertyChanged(nameof(SelectedOperBoxExportFormatOption));
     }
 
@@ -5932,12 +6221,10 @@ public sealed class ToolboxPageViewModel : PageViewModelBase
     }
 
     private string BuildOperBoxExportText()
-    {
-        if (!CanExportOperBox)
-        {
-            return string.Empty;
-        }
+        => CanExportOperBox ? FormatOperBoxExport(BuildOperBoxExportItems(), _operBoxExportFormatValue) : string.Empty;
 
+    private List<PersistedOperBoxOperator> BuildOperBoxExportItems()
+    {
         var operators = ToolboxAssetCatalog.GetOperators();
         var clientType = ResolveClientType();
         var language = _currentLanguage;
@@ -5993,12 +6280,12 @@ public sealed class ToolboxPageViewModel : PageViewModelBase
                 owned.Equips));
         }
 
-        return FormatOperBoxExport(exportItems);
+        return exportItems;
     }
 
-    private string FormatOperBoxExport(IReadOnlyList<PersistedOperBoxOperator> items)
+    private string FormatOperBoxExport(IReadOnlyList<PersistedOperBoxOperator> items, int format)
     {
-        return _operBoxExportFormatValue switch
+        return format switch
         {
             2 => BuildOperBoxMarkdownExport(items),
             3 => BuildOperBoxCsvExport(items),
@@ -6277,6 +6564,12 @@ public sealed class ToolboxPageViewModel : PageViewModelBase
     private static string ToolNameOf(ToolboxToolKind? tool)
     {
         return tool?.ToString() ?? "Unknown";
+    }
+
+    /// <summary>执行历史里展示给用户的工具名：走本地化显示名，不要落成 OperBox 之类的枚举名。</summary>
+    private string ToolDisplayNameOf(ToolboxToolKind? tool)
+    {
+        return tool is null ? T("Toolbox.ToolName.Unknown", "Toolbox") : GetToolDisplayName(tool.Value);
     }
 
     private static string ScopeOf(ToolboxToolKind? tool)

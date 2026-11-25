@@ -5449,6 +5449,9 @@ DEBUGディレクトリに保存される画像には数量制限があり、超
   <data name="Toolbox.Error.ToolExecutionCancelled" xml:space="preserve">
     <value>ツール実行がキャンセルされました。</value>
   </data>
+  <data name="Toolbox.Error.ToolFailed" xml:space="preserve">
+    <value>{0}に失敗しました。画面と接続状態を確認してください。</value>
+  </data>
   <data name="Toolbox.Error.ToolNotSupported" xml:space="preserve">
     <value>このツールは未対応です: {0} ({1})</value>
   </data>
@@ -5556,6 +5559,9 @@ DEBUGディレクトリに保存される画像には数量制限があり、超
   </data>
   <data name="Toolbox.OperBox.CopyToClipboard" xml:space="preserve">
     <value>クリップボードにコピー</value>
+  </data>
+  <data name="Toolbox.OperBox.Export" xml:space="preserve">
+    <value>エクスポート</value>
   </data>
   <data name="Toolbox.OperBox.Export.Csv" xml:space="preserve">
     <value>CSV 出力</value>
@@ -5799,6 +5805,9 @@ DEBUGディレクトリに保存される画像には数量制限があり、超
   </data>
   <data name="Toolbox.Status.Recognizing" xml:space="preserve">
     <value>認識中...</value>
+  </data>
+  <data name="Toolbox.Status.Superseded" xml:space="preserve">
+    <value>新しい接続または操作に引き継がれたため、今回の実行はキャンセルされました。</value>
   </data>
   <data name="Toolbox.Status.ToolCompleted" xml:space="preserve">
     <value>ツールの実行が完了しました。</value>

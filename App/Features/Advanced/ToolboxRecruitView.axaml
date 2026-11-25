@@ -209,6 +209,7 @@
     <StackPanel Grid.Row="0"
                 Classes="toolbox-recruit-section">
       <TextBlock Classes="app-body long-wrap"
+                 Classes.state-error="{Binding IsRecruitInfoError}"
                  FontWeight="SemiBold"
                  Text="{Binding RecruitInfo}" />
     </StackPanel>

@@ -123,12 +123,13 @@
     <Style Selector="StackPanel.toolbox-operbox-actions">
       <Setter Property="Orientation" Value="Horizontal" />
       <Setter Property="HorizontalAlignment" Value="Center" />
-      <Setter Property="Spacing" Value="12" />
+      <Setter Property="Spacing" Value="10" />
     </Style>
 
     <Style Selector="Button.toolbox-operbox-action">
-      <Setter Property="Width" Value="{DynamicResource MAA.Size.Toolbox.ActionButtonWidth}" />
-      <Setter Property="Height" Value="62" />
+      <Setter Property="Width" Value="148" />
+      <Setter Property="Height" Value="46" />
+      <Setter Property="FontSize" Value="13" />
     </Style>
 
     <Style Selector="Grid.toolbox-operbox-action-row">
@@ -444,21 +445,20 @@
           ColumnDefinitions="Auto,16,*"
           HorizontalAlignment="Center">
       <StackPanel Classes="toolbox-operbox-section toolbox-operbox-actions">
-        <controls:AppSelect Width="196"
-                            Classes="toolbox-operbox-export-format"
-                            IsEnabled="{Binding CanExportOperBox}"
-                            ItemsSource="{Binding OperBoxExportFormatOptions}"
-                            SelectedItem="{Binding SelectedOperBoxExportFormatOption, Mode=TwoWay}">
-          <controls:AppSelect.ItemTemplate>
-            <DataTemplate>
-              <TextBlock Text="{Binding Label}" />
-            </DataTemplate>
-          </controls:AppSelect.ItemTemplate>
-        </controls:AppSelect>
         <Button Classes="app-button app-secondary toolbox-operbox-action"
                 IsEnabled="{Binding CanExportOperBox}"
-                Click="OnOperBoxExportClick">
-          <TextBlock Text="{Binding OperBoxExportActionText}"
+                Click="OnOperBoxCopyClick">
+          <TextBlock Text="{Binding OperBoxCopyToClipboardText}"
+                     TextAlignment="Center"
+                     TextWrapping="Wrap" />
+        </Button>
+        <!--  导出按钮：悬停即展开文件格式下拉（无需点击），离开按钮或下拉后收起  -->
+        <Button x:Name="OperBoxExportButton"
+                Classes="app-button app-secondary toolbox-operbox-action"
+                IsEnabled="{Binding CanExportOperBox}"
+                PointerEntered="OnOperBoxExportPointerEntered"
+                PointerExited="OnOperBoxExportPointerExited">
+          <TextBlock Text="{Binding OperBoxExportMenuText}"
                      TextAlignment="Center"
                      TextWrapping="Wrap" />
         </Button>
@@ -474,8 +474,33 @@
                  MaxWidth="220"
                  VerticalAlignment="Center"
                  Classes="app-caption subtle long-wrap"
+                 Classes.state-error="{Binding IsOperBoxInfoError}"
                  Text="{Binding OperBoxInfo}"
                  IsVisible="{Binding HasOperBoxInfo}" />
     </Grid>
+
+    <!--  导出格式下拉：开合完全由指针进出按钮/下拉判定，故关闭 light dismiss，避免按下时先收起  -->
+    <Popup x:Name="OperBoxExportPopup"
+           Grid.Row="1"
+           controls:PopupUiScale.UseTopLevelUiScale="True"
+           PlacementTarget="{Binding ElementName=OperBoxExportButton}"
+           Placement="Top"
+           IsLightDismissEnabled="False">
+      <Border MinWidth="148"
+              Classes="app-popup-menu-panel"
+              PointerEntered="OnOperBoxExportPopupPointerEntered"
+              PointerExited="OnOperBoxExportPopupPointerExited">
+        <ItemsControl Classes="app-popup-menu-list"
+                      ItemsSource="{Binding OperBoxFileExportFormatOptions}">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate>
+              <Border Classes="app-popup-menu-item-shell" PointerPressed="OnOperBoxExportFormatPressed">
+                <TextBlock Classes="app-popup-menu-item-text" Text="{Binding Label}" />
+              </Border>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </Border>
+    </Popup>
   </Grid>
 </UserControl>

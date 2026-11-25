@@ -5450,6 +5450,9 @@ DEBUG 디렉토리에 저장된 이미지는 수량 제한이 있으며 초과 �
   <data name="Toolbox.Error.ToolExecutionCancelled" xml:space="preserve">
     <value>도구 실행이 취소되었습니다.</value>
   </data>
+  <data name="Toolbox.Error.ToolFailed" xml:space="preserve">
+    <value>{0}에 실패했습니다. 현재 화면과 연결 상태를 확인하세요.</value>
+  </data>
   <data name="Toolbox.Error.ToolNotSupported" xml:space="preserve">
     <value>현재 도구는 지원되지 않습니다: {0} ({1})</value>
   </data>
@@ -5557,6 +5560,9 @@ DEBUG 디렉토리에 저장된 이미지는 수량 제한이 있으며 초과 �
   </data>
   <data name="Toolbox.OperBox.CopyToClipboard" xml:space="preserve">
     <value>클립보드로 복사</value>
+  </data>
+  <data name="Toolbox.OperBox.Export" xml:space="preserve">
+    <value>내보내기</value>
   </data>
   <data name="Toolbox.OperBox.Export.Csv" xml:space="preserve">
     <value>CSV 내보내기</value>
@@ -5800,6 +5806,9 @@ DEBUG 디렉토리에 저장된 이미지는 수량 제한이 있으며 초과 �
   </data>
   <data name="Toolbox.Status.Recognizing" xml:space="preserve">
     <value>인식 중...</value>
+  </data>
+  <data name="Toolbox.Status.Superseded" xml:space="preserve">
+    <value>새 연결 또는 작업으로 대체되어 이번 실행이 취소되었습니다.</value>
   </data>
   <data name="Toolbox.Status.ToolCompleted" xml:space="preserve">
     <value>도구 실행이 완료되었습니다.</value>

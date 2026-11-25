@@ -217,6 +217,7 @@
       </StackPanel>
 
       <TextBlock Classes="app-body long-wrap toolbox-minigame-tip-text"
+                 Classes.state-error="{Binding IsMiniGameTipError}"
                  Text="{Binding MiniGameTip}" />
 
       <Button Classes="app-button app-primary toolbox-minigame-action"

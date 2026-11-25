@@ -86,6 +86,7 @@
                 Classes="toolbox-gacha-section"
                 IsVisible="{Binding ShowGachaControls}">
       <TextBlock Classes="app-window-subtitle long-wrap toolbox-gacha-summary"
+                 Classes.state-error="{Binding IsGachaInfoError}"
                  Text="{Binding GachaInfo}" />
     </StackPanel>
 

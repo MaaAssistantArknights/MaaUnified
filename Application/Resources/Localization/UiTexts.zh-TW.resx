@@ -5452,6 +5452,9 @@ DEBUG 目錄下儲存的圖片有數量限制，超出後會自動清理舊圖�
   <data name="Toolbox.Error.ToolExecutionCancelled" xml:space="preserve">
     <value>工具執行已取消。</value>
   </data>
+  <data name="Toolbox.Error.ToolFailed" xml:space="preserve">
+    <value>{0}失敗，請檢查目前畫面與連線狀態。</value>
+  </data>
   <data name="Toolbox.Error.ToolNotSupported" xml:space="preserve">
     <value>目前工具不支援：{0} ({1})</value>
   </data>
@@ -5559,6 +5562,9 @@ DEBUG 目錄下儲存的圖片有數量限制，超出後會自動清理舊圖�
   </data>
   <data name="Toolbox.OperBox.CopyToClipboard" xml:space="preserve">
     <value>複製到剪貼簿</value>
+  </data>
+  <data name="Toolbox.OperBox.Export" xml:space="preserve">
+    <value>匯出</value>
   </data>
   <data name="Toolbox.OperBox.Export.Csv" xml:space="preserve">
     <value>匯出 CSV</value>
@@ -5802,6 +5808,9 @@ DEBUG 目錄下儲存的圖片有數量限制，超出後會自動清理舊圖�
   </data>
   <data name="Toolbox.Status.Recognizing" xml:space="preserve">
     <value>辨識中...</value>
+  </data>
+  <data name="Toolbox.Status.Superseded" xml:space="preserve">
+    <value>已被新的連線或操作接管，本次執行已取消。</value>
   </data>
   <data name="Toolbox.Status.ToolCompleted" xml:space="preserve">
     <value>工具執行完成。</value>

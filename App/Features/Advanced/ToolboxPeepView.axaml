@@ -65,7 +65,8 @@
             Grid.ColumnSpan="2"
             Classes="toolbox-peep-display-area">
         <TextBlock Classes="app-body toolbox-peep-empty-text"
-                   Text="{Binding PeepTip}"
+                   Classes.state-error="{Binding IsPeepInfoError}"
+                   Text="{Binding PeepStatusText}"
                    IsVisible="{Binding ShowPeepTip}" />
 
         <Grid IsVisible="{Binding ShowPeepPreview}">

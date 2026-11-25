@@ -6224,6 +6224,9 @@ Only supports Official(CN) and Bilibili server. Login account is not supported.<
   <data name="Toolbox.Error.ToolExecutionCancelled" xml:space="preserve">
     <value>Tool execution cancelled.</value>
   </data>
+  <data name="Toolbox.Error.ToolFailed" xml:space="preserve">
+    <value>{0} failed. Check current screen and connection status.</value>
+  </data>
   <data name="Toolbox.Error.ToolNotSupported" xml:space="preserve">
     <value>Tool not supported: {0} ({1})</value>
   </data>
@@ -6331,6 +6334,9 @@ Only supports Official(CN) and Bilibili server. Login account is not supported.<
   </data>
   <data name="Toolbox.OperBox.CopyToClipboard" xml:space="preserve">
     <value>Copy to clipboard</value>
+  </data>
+  <data name="Toolbox.OperBox.Export" xml:space="preserve">
+    <value>Export</value>
   </data>
   <data name="Toolbox.OperBox.Export.Csv" xml:space="preserve">
     <value>Export CSV</value>
@@ -6574,6 +6580,9 @@ Only supports Official(CN) and Bilibili server. Login account is not supported.<
   </data>
   <data name="Toolbox.Status.Recognizing" xml:space="preserve">
     <value>Recognizing...</value>
+  </data>
+  <data name="Toolbox.Status.Superseded" xml:space="preserve">
+    <value>Superseded by a newer connection or operation; this run was cancelled.</value>
   </data>
   <data name="Toolbox.Status.ToolCompleted" xml:space="preserve">
     <value>Tool execution completed.</value>

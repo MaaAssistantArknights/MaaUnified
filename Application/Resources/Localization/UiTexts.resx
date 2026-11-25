@@ -6225,6 +6225,9 @@ DEBUG 目录下保存的图片有数量限制，超出后会自动清理旧图�
   <data name="Toolbox.Error.ToolExecutionCancelled" xml:space="preserve">
     <value>工具执行已取消。</value>
   </data>
+  <data name="Toolbox.Error.ToolFailed" xml:space="preserve">
+    <value>{0}失败，请检查当前画面与连接状态。</value>
+  </data>
   <data name="Toolbox.Error.ToolNotSupported" xml:space="preserve">
     <value>当前工具不受支持：{0} ({1})</value>
   </data>
@@ -6332,6 +6335,9 @@ DEBUG 目录下保存的图片有数量限制，超出后会自动清理旧图�
   </data>
   <data name="Toolbox.OperBox.CopyToClipboard" xml:space="preserve">
     <value>复制到剪切板</value>
+  </data>
+  <data name="Toolbox.OperBox.Export" xml:space="preserve">
+    <value>导出</value>
   </data>
   <data name="Toolbox.OperBox.Export.Csv" xml:space="preserve">
     <value>导出 CSV</value>
@@ -6575,6 +6581,9 @@ DEBUG 目录下保存的图片有数量限制，超出后会自动清理旧图�
   </data>
   <data name="Toolbox.Status.Recognizing" xml:space="preserve">
     <value>识别中...</value>
+  </data>
+  <data name="Toolbox.Status.Superseded" xml:space="preserve">
+    <value>已被新的连接或操作接管，本次执行已取消。</value>
   </data>
   <data name="Toolbox.Status.ToolCompleted" xml:space="preserve">
     <value>工具执行完成。</value>

@@ -223,6 +223,31 @@ public sealed class ToolboxDataLinkFeatureTests
     }
 
     [Fact]
+    public async Task OperBoxCopyToClipboard_ShouldAlwaysExportJson_RegardlessOfSelectedFileFormat()
+    {
+        await using var fixture = await ToolboxTestFixture.CreateAsync(
+            new Dictionary<string, string>(StringComparer.Ordinal)
+            {
+                [LegacyConfigurationKeys.OperBoxData] = BuildSeededOperBoxPayload(),
+            });
+        using var catalogScope = PushOperBoxCatalog(fixture.Root);
+        var vm = new ToolboxPageViewModel(fixture.Runtime, fixture.ConnectionState);
+        await vm.InitializeAsync();
+
+        // 悬停下拉只列文件格式：剪贴板已拆成独立按钮，不再是可选项
+        Assert.Equal(
+            ["1", "2", "3"],
+            vm.OperBoxFileExportFormatOptions.Select(option => option.Value));
+
+        // 剪贴板按钮与 WPF ExportOperBoxToClipboard 一致，固定 JSON，不受记忆的文件格式影响
+        SelectOperBoxExportFormat(vm, "3");
+        Assert.True(vm.IsOperBoxExportFileFormat);
+        Assert.StartsWith("[", vm.OperBoxClipboardText, StringComparison.Ordinal);
+        Assert.Contains("\"Id\": \"char_102_texas\"", vm.OperBoxClipboardText, StringComparison.Ordinal);
+        Assert.DoesNotContain("干员 ID", vm.OperBoxClipboardText, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task OperBoxExport_WithYituliuData_ShouldAddProgressionColumnsToMarkdownAndCsv()
     {
         await using var fixture = await ToolboxTestFixture.CreateAsync(

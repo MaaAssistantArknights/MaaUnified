@@ -202,6 +202,7 @@
       </Grid>
 
       <TextBlock Classes="toolbox-pixelpaint-status-text"
+                 Classes.state-error="{Binding PixelPaint.IsStatusError}"
                  IsVisible="{Binding PixelPaint.HasStatusText}"
                  Text="{Binding PixelPaint.StatusText}" />
 

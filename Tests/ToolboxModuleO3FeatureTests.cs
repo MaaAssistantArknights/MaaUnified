@@ -500,6 +500,7 @@ public sealed class ToolboxModuleO3FeatureTests
         var gachaXaml = ReadAdvancedView(root, "ToolboxGachaView.axaml");
         var peepXaml = ReadAdvancedView(root, "ToolboxPeepView.axaml");
         var miniGameXaml = ReadAdvancedView(root, "ToolboxMiniGameView.axaml");
+        var pixelPaintXaml = ReadAdvancedView(root, "ToolboxPixelPaintView.axaml");
 
         Assert.Contains("Classes=\"toolbox-nav\"", toolboxXaml, StringComparison.Ordinal);
         Assert.Contains("Header=\"{Binding RecruitTabTitle}\"", toolboxXaml, StringComparison.Ordinal);
@@ -544,9 +545,19 @@ public sealed class ToolboxModuleO3FeatureTests
         Assert.Contains("IsEnabled=\"{Binding CanStartRecruitRecognition}\"", recruitXaml, StringComparison.Ordinal);
 
         Assert.DoesNotContain("ExecutionReviewResultLabelText", operBoxXaml, StringComparison.Ordinal);
-        Assert.Contains("Text=\"{Binding OperBoxExportActionText}\"", operBoxXaml, StringComparison.Ordinal);
-        Assert.Contains("ItemsSource=\"{Binding OperBoxExportFormatOptions}\"", operBoxXaml, StringComparison.Ordinal);
-        Assert.Contains("SelectedItem=\"{Binding SelectedOperBoxExportFormatOption, Mode=TwoWay}\"", operBoxXaml, StringComparison.Ordinal);
+        // 复制到剪贴板与导出拆成两个按钮，导出格式改为悬停展开的 Popup 下拉
+        Assert.Contains("Text=\"{Binding OperBoxCopyToClipboardText}\"", operBoxXaml, StringComparison.Ordinal);
+        Assert.Contains("Text=\"{Binding OperBoxExportMenuText}\"", operBoxXaml, StringComparison.Ordinal);
+        Assert.Contains("ItemsSource=\"{Binding OperBoxFileExportFormatOptions}\"", operBoxXaml, StringComparison.Ordinal);
+        Assert.Contains("PointerEntered=\"OnOperBoxExportPointerEntered\"", operBoxXaml, StringComparison.Ordinal);
+        // 识别失败要落在小工具页信息行并标红，而不是只在主界面弹框
+        Assert.Contains("Classes.state-error=\"{Binding IsOperBoxInfoError}\"", operBoxXaml, StringComparison.Ordinal);
+        // 视频识别 / 像素画页没有独立信息行，失败文案落到各自的状态行并标红
+        Assert.Contains("Text=\"{Binding PeepStatusText}\"", peepXaml, StringComparison.Ordinal);
+        Assert.Contains("Classes.state-error=\"{Binding IsPeepInfoError}\"", peepXaml, StringComparison.Ordinal);
+        Assert.Contains("Classes.state-error=\"{Binding PixelPaint.IsStatusError}\"", pixelPaintXaml, StringComparison.Ordinal);
+        Assert.Contains("IsLightDismissEnabled=\"False\"", operBoxXaml, StringComparison.Ordinal);
+        Assert.DoesNotContain("<controls:AppSelect", operBoxXaml, StringComparison.Ordinal);
         Assert.Contains("Content=\"{Binding OperBoxStartRecognitionText}\"", operBoxXaml, StringComparison.Ordinal);
         Assert.Contains("IsEnabled=\"{Binding CanStartOperBoxRecognition}\"", operBoxXaml, StringComparison.Ordinal);
         Assert.Contains("Source=\"{Binding EliteIconImage}\"", operBoxXaml, StringComparison.Ordinal);
