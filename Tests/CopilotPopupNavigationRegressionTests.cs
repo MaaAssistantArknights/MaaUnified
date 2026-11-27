@@ -78,7 +78,7 @@ public sealed class CopilotPopupNavigationRegressionTests
         var taskQueueXaml = File.ReadAllText(Path.Combine(root, "App", "Features", "Root", "TaskQueueView.axaml"));
 
         Assert.Contains("VerticalScrollBarVisibility=\"Auto\"", guideXaml, StringComparison.Ordinal);
-        Assert.Contains("Classes=\"guide-step-content\"", guideXaml, StringComparison.Ordinal);
+        Assert.Contains("Classes=\"grouped-card-frame\"", guideXaml, StringComparison.Ordinal);
         Assert.Equal(7, Regex.Matches(guideXaml, "Click=\"OnOpenGuideSettingsClick\"").Count);
         Assert.Contains("Click=\"OnSkipGuideClick\"", guideXaml, StringComparison.Ordinal);
         Assert.Contains("IsVisible=\"{Binding IsGuideSkipVisible}\"", guideXaml, StringComparison.Ordinal);
@@ -86,7 +86,7 @@ public sealed class CopilotPopupNavigationRegressionTests
         Assert.Contains("Click=\"OnConfirmGuideAgreementClick\"", guideXaml, StringComparison.Ordinal);
         Assert.Contains("Click=\"OnGuideDemoActionClick\"", guideXaml, StringComparison.Ordinal);
         Assert.Contains("ItemsSource=\"{Binding GuideDemoSteps}\"", guideXaml, StringComparison.Ordinal);
-        Assert.Contains("Classes=\"app-badge guide-dot\"", guideXaml, StringComparison.Ordinal);
+        Assert.Contains("Classes=\"guide-dot\"", guideXaml, StringComparison.Ordinal);
         Assert.Contains("Tag=\"{Binding Action}\"", guideXaml, StringComparison.Ordinal);
         Assert.Equal(7, Regex.Matches(guideXaml, "Classes=\"guide-step-marker\"").Count);
 

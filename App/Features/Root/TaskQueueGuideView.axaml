@@ -3,92 +3,38 @@
              x:Class="MAAUnified.App.Features.Root.TaskQueueGuideView"
              Classes="task-queue-guide">
   <UserControl.Styles>
-    <Style Selector="TextBlock.guide-header-title">
+    <Style Selector="TextBlock.guide-heading">
       <Setter Property="HorizontalAlignment" Value="Center" />
-      <Setter Property="VerticalAlignment" Value="Center" />
-      <Setter Property="FontSize" Value="16" />
+      <Setter Property="FontSize" Value="15" />
       <Setter Property="FontWeight" Value="SemiBold" />
-      <Setter Property="Foreground" Value="{DynamicResource MAA.Brush.App.Text.Primary}" />
       <Setter Property="TextAlignment" Value="Center" />
       <Setter Property="TextWrapping" Value="Wrap" />
     </Style>
 
-    <Style Selector="TextBlock.guide-step-title">
+    <Style Selector="TextBlock.guide-description">
       <Setter Property="HorizontalAlignment" Value="Center" />
-      <Setter Property="FontSize" Value="18" />
-      <Setter Property="FontWeight" Value="SemiBold" />
-      <Setter Property="LineHeight" Value="26" />
-      <Setter Property="Foreground" Value="{DynamicResource MAA.Brush.App.Text.Primary}" />
-      <Setter Property="TextAlignment" Value="Center" />
-      <Setter Property="TextWrapping" Value="Wrap" />
-    </Style>
-
-    <Style Selector="TextBlock.guide-step-description">
       <Setter Property="MaxWidth" Value="640" />
-      <Setter Property="HorizontalAlignment" Value="Center" />
       <Setter Property="FontSize" Value="13.5" />
       <Setter Property="LineHeight" Value="21" />
-      <Setter Property="Foreground" Value="{DynamicResource MAA.Brush.App.Text.Secondary}" />
+      <Setter Property="Opacity" Value="0.82" />
       <Setter Property="TextAlignment" Value="Center" />
-      <Setter Property="TextWrapping" Value="Wrap" />
-    </Style>
-
-    <Style Selector="TextBlock.guide-card-title">
-      <Setter Property="FontSize" Value="13.5" />
-      <Setter Property="FontWeight" Value="SemiBold" />
-      <Setter Property="Foreground" Value="{DynamicResource MAA.Brush.App.Text.Primary}" />
-      <Setter Property="TextWrapping" Value="Wrap" />
-    </Style>
-
-    <Style Selector="TextBlock.guide-note">
-      <Setter Property="FontSize" Value="12.5" />
-      <Setter Property="LineHeight" Value="19" />
-      <Setter Property="Foreground" Value="{DynamicResource MAA.Brush.App.Text.Secondary}" />
-      <Setter Property="TextAlignment" Value="Left" />
       <Setter Property="TextWrapping" Value="Wrap" />
     </Style>
 
     <Style Selector="TextBlock.guide-inline-text">
       <Setter Property="VerticalAlignment" Value="Center" />
       <Setter Property="FontSize" Value="13.5" />
-      <Setter Property="Foreground" Value="{DynamicResource MAA.Brush.App.Text.Secondary}" />
-      <Setter Property="TextAlignment" Value="Left" />
       <Setter Property="TextWrapping" Value="Wrap" />
     </Style>
 
-    <Style Selector="TextBlock.guide-progress-text">
-      <Setter Property="HorizontalAlignment" Value="Center" />
-      <Setter Property="TextAlignment" Value="Center" />
-    </Style>
-
-    <Style Selector="StackPanel.guide-step-panel">
-      <Setter Property="Spacing" Value="12" />
-    </Style>
-
-    <Style Selector="Border.guide-step-content">
-      <Setter Property="Padding" Value="18" />
-      <Setter Property="Background" Value="{DynamicResource MAA.Brush.App.Surface.Section}" />
-      <Setter Property="BorderBrush" Value="{DynamicResource MAA.Brush.App.Border.Section}" />
-      <Setter Property="BorderThickness" Value="{DynamicResource MAA.BorderThickness.Thin}" />
-      <Setter Property="CornerRadius" Value="12" />
-      <Setter Property="ClipToBounds" Value="True" />
-    </Style>
-
-    <Style Selector="Border.guide-subcard">
-      <Setter Property="Padding" Value="16" />
-      <Setter Property="Background" Value="{DynamicResource MAA.Brush.App.Surface.Card}" />
-      <Setter Property="BorderBrush" Value="{DynamicResource MAA.Brush.App.Border.Card}" />
-      <Setter Property="BorderThickness" Value="{DynamicResource MAA.BorderThickness.Thin}" />
-      <Setter Property="CornerRadius" Value="10" />
-    </Style>
-
     <Style Selector="Border.guide-step-marker">
-      <Setter Property="Width" Value="30" />
-      <Setter Property="Height" Value="30" />
-      <Setter Property="CornerRadius" Value="15" />
+      <Setter Property="Width" Value="24" />
+      <Setter Property="Height" Value="24" />
+      <Setter Property="CornerRadius" Value="12" />
       <Setter Property="BorderBrush" Value="{DynamicResource MAA.Brush.App.Border.Card}" />
-      <Setter Property="BorderThickness" Value="{DynamicResource MAA.BorderThickness.Thin}" />
+      <Setter Property="BorderThickness" Value="1" />
       <Setter Property="Background" Value="Transparent" />
+      <Setter Property="HorizontalAlignment" Value="Center" />
     </Style>
 
     <Style Selector="Border.guide-step-marker.active">
@@ -99,45 +45,37 @@
     <Style Selector="Border.guide-step-marker TextBlock">
       <Setter Property="HorizontalAlignment" Value="Center" />
       <Setter Property="VerticalAlignment" Value="Center" />
-      <Setter Property="FontSize" Value="12" />
+      <Setter Property="FontSize" Value="11.5" />
       <Setter Property="FontWeight" Value="SemiBold" />
-      <Setter Property="TextAlignment" Value="Center" />
-      <Setter Property="Foreground" Value="{DynamicResource MAA.Brush.App.Text.Secondary}" />
     </Style>
 
     <Style Selector="Border.guide-step-marker.active TextBlock">
       <Setter Property="Foreground" Value="{DynamicResource MAA.Brush.App.Action.PrimaryForeground}" />
     </Style>
 
-    <Style Selector="Border.guide-dot">
-      <Setter Property="Width" Value="8" />
-      <Setter Property="Height" Value="8" />
-      <Setter Property="Padding" Value="0" />
-      <Setter Property="CornerRadius" Value="4" />
-      <Setter Property="BorderThickness" Value="0" />
-      <Setter Property="Background" Value="{DynamicResource MAA.Brush.State.Error}" />
-      <Setter Property="VerticalAlignment" Value="Center" />
+    <Style Selector="TextBlock.guide-step-label">
+      <Setter Property="HorizontalAlignment" Value="Center" />
+      <Setter Property="MaxWidth" Value="120" />
+      <Setter Property="FontSize" Value="11.5" />
+      <Setter Property="Opacity" Value="0.72" />
+      <Setter Property="TextAlignment" Value="Center" />
+      <Setter Property="TextWrapping" Value="Wrap" />
     </Style>
 
     <Style Selector="Button.guide-link">
-      <Setter Property="Height" Value="NaN" />
+      <Setter Property="Height" Value="26" />
       <Setter Property="MinWidth" Value="0" />
-      <Setter Property="MinHeight" Value="0" />
-      <Setter Property="Padding" Value="6,2" />
-      <Setter Property="CornerRadius" Value="6" />
-      <Setter Property="VerticalContentAlignment" Value="Center" />
+      <Setter Property="Padding" Value="4,2" />
       <Setter Property="Background" Value="Transparent" />
       <Setter Property="BorderThickness" Value="0" />
       <Setter Property="Foreground" Value="{DynamicResource MAA.Brush.App.Action.PrimaryBackground}" />
-      <Setter Property="FontSize" Value="13" />
+      <Setter Property="FontSize" Value="13.5" />
       <Setter Property="FontWeight" Value="SemiBold" />
-      <Setter Property="Cursor" Value="Hand" />
     </Style>
 
     <Style Selector="Button.guide-link /template/ ContentPresenter#PART_ContentPresenter">
       <Setter Property="Background" Value="Transparent" />
       <Setter Property="BorderThickness" Value="0" />
-      <Setter Property="CornerRadius" Value="6" />
       <Setter Property="TextBlock.Foreground" Value="{DynamicResource MAA.Brush.App.Action.PrimaryBackground}" />
     </Style>
 
@@ -146,285 +84,277 @@
       <Setter Property="TextBlock.Foreground" Value="{DynamicResource MAA.Brush.App.Action.PrimaryBackgroundHover}" />
     </Style>
 
-    <Style Selector="Button.guide-link:pressed /template/ ContentPresenter#PART_ContentPresenter">
-      <Setter Property="Background" Value="{DynamicResource MAA.Brush.App.Action.SubtleBackgroundPressed}" />
-      <Setter Property="TextBlock.Foreground" Value="{DynamicResource MAA.Brush.App.Action.PrimaryBackgroundPressed}" />
+    <Style Selector="Button.guide-skip">
+      <Setter Property="Height" Value="30" />
+      <Setter Property="MinWidth" Value="0" />
+      <Setter Property="Padding" Value="10,0" />
     </Style>
 
     <Style Selector="Button.guide-open-settings">
-      <Setter Property="HorizontalAlignment" Value="Center" />
       <Setter Property="MinWidth" Value="160" />
-      <Setter Property="Margin" Value="0,2,0,0" />
+      <Setter Property="HorizontalAlignment" Value="Center" />
     </Style>
 
     <Style Selector="Button.guide-demo-action">
       <Setter Property="MinWidth" Value="168" />
       <Setter Property="HorizontalContentAlignment" Value="Center" />
     </Style>
-
-    <Style Selector="TextBlock.guide-demo-check">
-      <Setter Property="FontSize" Value="15" />
-      <Setter Property="FontWeight" Value="SemiBold" />
-      <Setter Property="Foreground" Value="{DynamicResource MAA.Brush.State.Success}" />
-      <Setter Property="HorizontalAlignment" Value="Left" />
-      <Setter Property="VerticalAlignment" Value="Center" />
-    </Style>
-
-    <Style Selector="TextBlock.guide-gate-tip">
-      <Setter Property="FontSize" Value="12.5" />
-      <Setter Property="LineHeight" Value="18" />
-      <Setter Property="HorizontalAlignment" Value="Center" />
-      <Setter Property="VerticalAlignment" Value="Center" />
-      <Setter Property="TextAlignment" Value="Center" />
-      <Setter Property="TextWrapping" Value="Wrap" />
-      <Setter Property="Foreground" Value="{DynamicResource MAA.Brush.App.State.Warning}" />
-    </Style>
   </UserControl.Styles>
 
   <Grid Margin="10">
-    <Border Width="{DynamicResource MAA.Size.TaskQueue.GuideCardWidth}"
-            Padding="24"
-            Classes="grouped-card-frame guide-card"
-            HorizontalAlignment="Center"
-            VerticalAlignment="Stretch">
+    <Border Classes="grouped-card-frame" Padding="20">
       <Grid RowDefinitions="Auto,Auto,*,Auto">
         <Grid>
-          <TextBlock Classes="guide-header-title"
+          <TextBlock Classes="section-title"
+                     HorizontalAlignment="Center"
                      Text="{DynamicResource SettingsGuide}" />
           <Button HorizontalAlignment="Right"
                   VerticalAlignment="Center"
-                  Classes="app-button app-chip guide-skip-button"
+                  Classes="app-button app-subtle guide-skip"
                   Content="{Binding RootTexts[TaskQueue.Guide.Skip]}"
                   IsVisible="{Binding IsGuideSkipVisible}"
                   Click="OnSkipGuideClick" />
         </Grid>
 
-        <StackPanel Grid.Row="1"
-                    Margin="0,14,0,16"
-                    HorizontalAlignment="Center"
-                    Spacing="8">
-          <StackPanel HorizontalAlignment="Center"
-                      Orientation="Horizontal"
-                      Spacing="8">
+        <Grid Grid.Row="1"
+              Margin="0,16,0,0"
+              ColumnDefinitions="*,*,*,*,*,*,*">
+          <StackPanel Grid.Column="0" Spacing="6">
             <Border Classes="guide-step-marker" Classes.active="{Binding IsGuideStep0Current}">
               <TextBlock Text="1" />
             </Border>
+            <TextBlock Classes="guide-step-label" Text="{DynamicResource UiSettings}" />
+          </StackPanel>
+          <StackPanel Grid.Column="1" Spacing="6">
             <Border Classes="guide-step-marker" Classes.active="{Binding IsGuideStep1Current}">
               <TextBlock Text="2" />
             </Border>
+            <TextBlock Classes="guide-step-label" Text="{DynamicResource UserGuide}" />
+          </StackPanel>
+          <StackPanel Grid.Column="2" Spacing="6">
             <Border Classes="guide-step-marker" Classes.active="{Binding IsGuideStep2Current}">
               <TextBlock Text="3" />
             </Border>
+            <TextBlock Classes="guide-step-label" Text="{DynamicResource GameSettings}" />
+          </StackPanel>
+          <StackPanel Grid.Column="3" Spacing="6">
             <Border Classes="guide-step-marker" Classes.active="{Binding IsGuideStep3Current}">
               <TextBlock Text="4" />
             </Border>
+            <TextBlock Classes="guide-step-label" Text="{DynamicResource ConnectionSettings}" />
+          </StackPanel>
+          <StackPanel Grid.Column="4" Spacing="6">
             <Border Classes="guide-step-marker" Classes.active="{Binding IsGuideStep4Current}">
               <TextBlock Text="5" />
             </Border>
+            <TextBlock Classes="guide-step-label" Text="{DynamicResource PerformanceSettings}" />
+          </StackPanel>
+          <StackPanel Grid.Column="5" Spacing="6">
             <Border Classes="guide-step-marker" Classes.active="{Binding IsGuideStep5Current}">
               <TextBlock Text="6" />
             </Border>
+            <TextBlock Classes="guide-step-label" Text="{DynamicResource TaskSettings}" />
+          </StackPanel>
+          <StackPanel Grid.Column="6" Spacing="6">
             <Border Classes="guide-step-marker" Classes.active="{Binding IsGuideStep6Current}">
               <TextBlock Text="7" />
             </Border>
+            <TextBlock Classes="guide-step-label" Text="{DynamicResource UpdateSettings}" />
           </StackPanel>
-          <TextBlock Classes="app-caption guide-progress-text"
-                     Text="{Binding GuideStepProgressText}" />
-        </StackPanel>
+        </Grid>
 
-        <Border Grid.Row="2"
-                Classes="guide-step-content">
-          <ScrollViewer HorizontalScrollBarVisibility="Disabled"
-                        VerticalScrollBarVisibility="Auto">
-            <Grid MinHeight="{Binding $parent[ScrollViewer].Viewport.Height}">
-              <StackPanel Classes="guide-step-panel"
-                          VerticalAlignment="Center"
-                          IsVisible="{Binding IsGuideStep0Visible}">
-                <TextBlock Classes="guide-step-title" Text="{DynamicResource UiSettings}" />
-                <TextBlock Classes="guide-step-description"
-                           Text="{Binding RootTexts[TaskQueue.Guide.Ui.Description]}" />
-                <Button Classes="app-button app-secondary guide-open-settings"
-                        Content="{Binding RootTexts[TaskQueue.Guide.OpenSettings]}"
-                        Click="OnOpenGuideSettingsClick" />
+        <ScrollViewer Grid.Row="2"
+                      Margin="0,16,0,0"
+                      HorizontalScrollBarVisibility="Disabled"
+                      VerticalScrollBarVisibility="Auto">
+          <Grid MinHeight="{Binding $parent[ScrollViewer].Viewport.Height}">
+            <StackPanel IsVisible="{Binding IsGuideStep0Visible}"
+                        HorizontalAlignment="Center"
+                        VerticalAlignment="Center"
+                        Spacing="12">
+              <TextBlock Classes="guide-heading" Text="{DynamicResource UiSettings}" />
+              <TextBlock Classes="guide-description"
+                         Text="{Binding RootTexts[TaskQueue.Guide.Ui.Description]}" />
+              <Button Classes="app-button app-secondary guide-open-settings"
+                      Content="{Binding RootTexts[TaskQueue.Guide.OpenSettings]}"
+                      Click="OnOpenGuideSettingsClick" />
+            </StackPanel>
+
+            <StackPanel IsVisible="{Binding IsGuideStep1Visible}"
+                        HorizontalAlignment="Center"
+                        VerticalAlignment="Center"
+                        Spacing="12">
+              <TextBlock Classes="guide-heading" Text="{DynamicResource UserGuide}" />
+              <TextBlock Classes="guide-description"
+                         Text="{Binding RootTexts[TaskQueue.Guide.User.Description]}" />
+              <StackPanel HorizontalAlignment="Center" Spacing="10">
+                <StackPanel Orientation="Horizontal" Spacing="4">
+                  <TextBlock Classes="guide-inline-text"
+                             Text="{Binding RootTexts[TaskQueue.Guide.Agreement.Prefix]}" />
+                  <Button Classes="guide-link"
+                          Content="{Binding RootTexts[TaskQueue.Guide.Agreement.Link]}"
+                          Click="OnOpenGuideAgreementClick" />
+                </StackPanel>
+                <StackPanel HorizontalAlignment="Center"
+                            Orientation="Horizontal"
+                            Spacing="8">
+                  <Button Classes="app-button app-secondary"
+                          Content="{Binding RootTexts[TaskQueue.Guide.Agreement.Confirm]}"
+                          IsVisible="{Binding IsGuideAgreementUnconfirmed}"
+                          IsEnabled="{Binding CanConfirmGuideAgreement}"
+                          Click="OnConfirmGuideAgreementClick" />
+                  <TextBlock Classes="guide-inline-text"
+                             Foreground="{DynamicResource MAA.Brush.State.Success}"
+                             Text="{Binding RootTexts[TaskQueue.Guide.Agreement.Confirmed]}"
+                             IsVisible="{Binding IsGuideAgreementConfirmed}" />
+                  <Border Classes="guide-dot"
+                          IsVisible="{Binding GuideAgreementBadgeVisible}" />
+                </StackPanel>
               </StackPanel>
+              <Button Classes="app-button app-secondary guide-open-settings"
+                      Content="{Binding RootTexts[TaskQueue.Guide.OpenSettings]}"
+                      Click="OnOpenGuideSettingsClick" />
+            </StackPanel>
 
-              <StackPanel Classes="guide-step-panel"
-                          VerticalAlignment="Center"
-                          IsVisible="{Binding IsGuideStep1Visible}">
-                <TextBlock Classes="guide-step-title" Text="{DynamicResource UserGuide}" />
-                <TextBlock Classes="guide-step-description"
-                           Text="{Binding RootTexts[TaskQueue.Guide.User.Description]}" />
-                <Border Width="520"
-                        Classes="guide-subcard"
-                        HorizontalAlignment="Center">
-                  <StackPanel Spacing="10">
-                    <StackPanel Orientation="Horizontal"
+            <StackPanel IsVisible="{Binding IsGuideStep2Visible}"
+                        HorizontalAlignment="Center"
+                        VerticalAlignment="Center"
+                        Spacing="12">
+              <TextBlock Classes="guide-heading" Text="{DynamicResource GameSettings}" />
+              <TextBlock Classes="guide-description"
+                         Text="{Binding RootTexts[TaskQueue.Guide.Game.Description]}" />
+              <Button Classes="app-button app-secondary guide-open-settings"
+                      Content="{Binding RootTexts[TaskQueue.Guide.OpenSettings]}"
+                      Click="OnOpenGuideSettingsClick" />
+            </StackPanel>
+
+            <StackPanel IsVisible="{Binding IsGuideStep3Visible}"
+                        HorizontalAlignment="Center"
+                        VerticalAlignment="Center"
+                        Spacing="12">
+              <TextBlock Classes="guide-heading" Text="{DynamicResource ConnectionSettings}" />
+              <TextBlock Classes="guide-description"
+                         Text="{Binding RootTexts[TaskQueue.Guide.Connection.Description]}" />
+              <Button Classes="app-button app-secondary guide-open-settings"
+                      Content="{Binding RootTexts[TaskQueue.Guide.OpenSettings]}"
+                      Click="OnOpenGuideSettingsClick" />
+            </StackPanel>
+
+            <StackPanel IsVisible="{Binding IsGuideStep4Visible}"
+                        HorizontalAlignment="Center"
+                        VerticalAlignment="Center"
+                        Spacing="12">
+              <TextBlock Classes="guide-heading" Text="{DynamicResource PerformanceSettings}" />
+              <TextBlock Classes="guide-description"
+                         Text="{Binding RootTexts[TaskQueue.Guide.Performance.Description]}" />
+              <Button Classes="app-button app-secondary guide-open-settings"
+                      Content="{Binding RootTexts[TaskQueue.Guide.OpenSettings]}"
+                      Click="OnOpenGuideSettingsClick" />
+            </StackPanel>
+
+            <StackPanel IsVisible="{Binding IsGuideStep5Visible}"
+                        HorizontalAlignment="Center"
+                        VerticalAlignment="Center"
+                        Spacing="12">
+              <TextBlock Classes="guide-heading" Text="{DynamicResource TaskSettings}" />
+              <TextBlock Classes="guide-description"
+                         Text="{Binding RootTexts[TaskQueue.Guide.Tasks.Description]}" />
+              <StackPanel HorizontalAlignment="Center" Spacing="8">
+                <StackPanel HorizontalAlignment="Center"
+                            Orientation="Horizontal"
+                            Spacing="6">
+                  <TextBlock Classes="guide-heading"
+                             Text="{Binding RootTexts[TaskQueue.Guide.Demo.Title]}" />
+                  <Border Classes="guide-dot"
+                          IsVisible="{Binding GuideAgreementBadgeVisible}" />
+                </StackPanel>
+                <TextBlock Classes="guide-description"
+                           Text="{Binding RootTexts[TaskQueue.Guide.Demo.Note]}" />
+                <TextBlock Classes="guide-inline-text"
+                           HorizontalAlignment="Center"
+                           Text="{Binding GuideDemoProgressText}" />
+              </StackPanel>
+              <Button HorizontalAlignment="Center"
+                      Classes="app-button app-primary"
+                      Content="{Binding RootTexts[TaskQueue.Guide.Agreement.GoConfirm]}"
+                      IsVisible="{Binding IsGuideAgreementRequiredForDemo}"
+                      Click="OnGoToGuideAgreementStepClick" />
+              <ItemsControl ItemsSource="{Binding GuideDemoSteps}">
+                <ItemsControl.ItemsPanel>
+                  <ItemsPanelTemplate>
+                    <WrapPanel HorizontalAlignment="Center" />
+                  </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate>
+                    <StackPanel Margin="0,0,8,8"
+                                Orientation="Horizontal"
                                 Spacing="6">
-                      <TextBlock Classes="guide-card-title"
-                                 Text="{Binding RootTexts[TaskQueue.Guide.Agreement.Title]}" />
-                      <Border Classes="app-badge guide-dot"
-                              IsVisible="{Binding GuideAgreementBadgeVisible}" />
-                    </StackPanel>
-                    <StackPanel Orientation="Horizontal"
-                                Spacing="4">
-                      <TextBlock Classes="guide-inline-text"
-                                 Text="{Binding RootTexts[TaskQueue.Guide.Agreement.Prefix]}" />
-                      <Button Classes="guide-link"
-                              Content="{Binding RootTexts[TaskQueue.Guide.Agreement.Link]}"
-                              Click="OnOpenGuideAgreementClick" />
-                    </StackPanel>
-                    <StackPanel Orientation="Horizontal"
-                                Spacing="8">
-                      <Button Classes="app-button app-primary"
-                              Content="{Binding RootTexts[TaskQueue.Guide.Agreement.Confirm]}"
-                              IsVisible="{Binding IsGuideAgreementUnconfirmed}"
-                              IsEnabled="{Binding CanConfirmGuideAgreement}"
-                              Click="OnConfirmGuideAgreementClick" />
-                      <TextBlock VerticalAlignment="Center"
-                                 Classes="guide-inline-text"
+                      <Button Classes="app-button app-secondary guide-demo-action"
+                              Tag="{Binding Action}"
+                              Content="{Binding Label}"
+                              IsEnabled="{Binding IsEnabled}"
+                              Click="OnGuideDemoActionClick" />
+                      <TextBlock FontSize="15"
+                                 FontWeight="SemiBold"
                                  Foreground="{DynamicResource MAA.Brush.State.Success}"
-                                 Text="{Binding RootTexts[TaskQueue.Guide.Agreement.Confirmed]}"
-                                 IsVisible="{Binding IsGuideAgreementConfirmed}" />
-                    </StackPanel>
-                  </StackPanel>
-                </Border>
-                <Button Classes="app-button app-secondary guide-open-settings"
-                        Content="{Binding RootTexts[TaskQueue.Guide.OpenSettings]}"
-                        Click="OnOpenGuideSettingsClick" />
-              </StackPanel>
-
-              <StackPanel Classes="guide-step-panel"
-                          VerticalAlignment="Center"
-                          IsVisible="{Binding IsGuideStep2Visible}">
-                <TextBlock Classes="guide-step-title" Text="{DynamicResource GameSettings}" />
-                <TextBlock Classes="guide-step-description"
-                           Text="{Binding RootTexts[TaskQueue.Guide.Game.Description]}" />
-                <Button Classes="app-button app-secondary guide-open-settings"
-                        Content="{Binding RootTexts[TaskQueue.Guide.OpenSettings]}"
-                        Click="OnOpenGuideSettingsClick" />
-              </StackPanel>
-
-              <StackPanel Classes="guide-step-panel"
-                          VerticalAlignment="Center"
-                          IsVisible="{Binding IsGuideStep3Visible}">
-                <TextBlock Classes="guide-step-title" Text="{DynamicResource ConnectionSettings}" />
-                <TextBlock Classes="guide-step-description"
-                           Text="{Binding RootTexts[TaskQueue.Guide.Connection.Description]}" />
-                <Button Classes="app-button app-secondary guide-open-settings"
-                        Content="{Binding RootTexts[TaskQueue.Guide.OpenSettings]}"
-                        Click="OnOpenGuideSettingsClick" />
-              </StackPanel>
-
-              <StackPanel Classes="guide-step-panel"
-                          VerticalAlignment="Center"
-                          IsVisible="{Binding IsGuideStep4Visible}">
-                <TextBlock Classes="guide-step-title" Text="{DynamicResource PerformanceSettings}" />
-                <TextBlock Classes="guide-step-description"
-                           Text="{Binding RootTexts[TaskQueue.Guide.Performance.Description]}" />
-                <Button Classes="app-button app-secondary guide-open-settings"
-                        Content="{Binding RootTexts[TaskQueue.Guide.OpenSettings]}"
-                        Click="OnOpenGuideSettingsClick" />
-              </StackPanel>
-
-              <StackPanel Classes="guide-step-panel"
-                          VerticalAlignment="Center"
-                          IsVisible="{Binding IsGuideStep5Visible}">
-                <TextBlock Classes="guide-step-title" Text="{DynamicResource TaskSettings}" />
-                <TextBlock Classes="guide-step-description"
-                           Text="{Binding RootTexts[TaskQueue.Guide.Tasks.Description]}" />
-                <Border Classes="guide-subcard">
-                  <StackPanel Spacing="10">
-                    <Grid ColumnDefinitions="*,Auto">
-                      <StackPanel VerticalAlignment="Center"
-                                  Orientation="Horizontal"
-                                  Spacing="6">
-                        <TextBlock Classes="guide-card-title"
-                                   Text="{Binding RootTexts[TaskQueue.Guide.Demo.Title]}" />
-                        <Border Classes="app-badge guide-dot"
-                                IsVisible="{Binding GuideAgreementBadgeVisible}" />
-                      </StackPanel>
-                      <TextBlock Grid.Column="1"
-                                 Margin="12,0,0,0"
                                  VerticalAlignment="Center"
-                                 Classes="app-caption guide-demo-progress"
-                                 Text="{Binding GuideDemoProgressText}" />
-                    </Grid>
-                    <TextBlock Classes="guide-note"
-                               Text="{Binding RootTexts[TaskQueue.Guide.Demo.Note]}" />
-                    <Button HorizontalAlignment="Center"
-                            Classes="app-button app-primary"
-                            Content="{Binding RootTexts[TaskQueue.Guide.Agreement.GoConfirm]}"
-                            IsVisible="{Binding IsGuideAgreementRequiredForDemo}"
-                            Click="OnGoToGuideAgreementStepClick" />
-                    <ItemsControl HorizontalAlignment="Center"
-                                  ItemsSource="{Binding GuideDemoSteps}">
-                      <ItemsControl.ItemsPanel>
-                        <ItemsPanelTemplate>
-                          <WrapPanel HorizontalAlignment="Center" />
-                        </ItemsPanelTemplate>
-                      </ItemsControl.ItemsPanel>
-                      <ItemsControl.ItemTemplate>
-                        <DataTemplate>
-                          <StackPanel Margin="0,0,8,8"
-                                      Orientation="Horizontal"
-                                      Spacing="6">
-                            <Button Classes="app-button app-secondary guide-demo-action"
-                                    Tag="{Binding Action}"
-                                    Content="{Binding Label}"
-                                    IsEnabled="{Binding IsEnabled}"
-                                    Click="OnGuideDemoActionClick" />
-                            <TextBlock Classes="guide-demo-check"
-                                       Text="✓"
-                                       IsVisible="{Binding IsCompleted}" />
-                            <Border Classes="app-badge guide-dot"
-                                    IsVisible="{Binding IsBadgeVisible}" />
-                          </StackPanel>
-                        </DataTemplate>
-                      </ItemsControl.ItemTemplate>
-                    </ItemsControl>
-                    <Button Classes="app-button app-secondary guide-open-settings"
-                            Content="{Binding RootTexts[TaskQueue.Guide.ConfigureTasks]}"
-                            Click="OnOpenGuideSettingsClick" />
-                  </StackPanel>
-                </Border>
-              </StackPanel>
+                                 Text="✓"
+                                 IsVisible="{Binding IsCompleted}" />
+                      <Border Classes="guide-dot"
+                              IsVisible="{Binding IsBadgeVisible}" />
+                    </StackPanel>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+              <Button Classes="app-button app-secondary guide-open-settings"
+                      Content="{Binding RootTexts[TaskQueue.Guide.ConfigureTasks]}"
+                      Click="OnOpenGuideSettingsClick" />
+            </StackPanel>
 
-              <StackPanel Classes="guide-step-panel"
-                          VerticalAlignment="Center"
-                          IsVisible="{Binding IsGuideStep6Visible}">
-                <TextBlock Classes="guide-step-title" Text="{DynamicResource UpdateSettings}" />
-                <TextBlock Classes="guide-step-description"
-                           Text="{Binding RootTexts[TaskQueue.Guide.Update.Description]}" />
-                <Button Classes="app-button app-secondary guide-open-settings"
-                        Content="{Binding RootTexts[TaskQueue.Guide.OpenSettings]}"
-                        Click="OnOpenGuideSettingsClick" />
-              </StackPanel>
-            </Grid>
-          </ScrollViewer>
-        </Border>
+            <StackPanel IsVisible="{Binding IsGuideStep6Visible}"
+                        HorizontalAlignment="Center"
+                        VerticalAlignment="Center"
+                        Spacing="12">
+              <TextBlock Classes="guide-heading" Text="{DynamicResource UpdateSettings}" />
+              <TextBlock Classes="guide-description"
+                         Text="{Binding RootTexts[TaskQueue.Guide.Update.Description]}" />
+              <Button Classes="app-button app-secondary guide-open-settings"
+                      Content="{Binding RootTexts[TaskQueue.Guide.OpenSettings]}"
+                      Click="OnOpenGuideSettingsClick" />
+            </StackPanel>
+          </Grid>
+        </ScrollViewer>
 
         <Grid Grid.Row="3"
-              Margin="0,12,0,0"
+              Margin="0,14,0,0"
               ColumnDefinitions="Auto,*,Auto">
-          <Button x:Name="PreviousGuideButton"
-                  Classes="app-button app-secondary"
+          <Button Classes="app-button app-secondary"
+                  MinWidth="104"
                   Content="{DynamicResource PrevGuide}"
                   IsEnabled="{Binding CanGoToPreviousGuideStep}"
                   Click="OnPreviousGuideClick" />
           <TextBlock Grid.Column="1"
                      Margin="12,0"
-                     Classes="guide-gate-tip"
+                     HorizontalAlignment="Center"
+                     VerticalAlignment="Center"
+                     MaxWidth="560"
+                     FontSize="12.5"
+                     LineHeight="18"
+                     Foreground="{DynamicResource MAA.Brush.App.State.Warning}"
+                     TextAlignment="Center"
+                     TextWrapping="Wrap"
                      Text="{Binding GuideNextGateTip}"
                      IsVisible="{Binding GuideNextGateTipVisible}" />
           <Grid Grid.Column="2">
-            <Button x:Name="NextGuideButton"
-                    Classes="app-button app-primary"
+            <Button Classes="app-button app-primary"
+                    MinWidth="104"
                     Content="{DynamicResource NextGuide}"
                     IsVisible="{Binding IsGuideNextVisible}"
                     IsEnabled="{Binding IsGuideNextEnabled}"
                     Click="OnNextGuideClick" />
-            <Button x:Name="DoneGuideButton"
-                    Classes="app-button app-primary"
+            <Button Classes="app-button app-primary"
+                    MinWidth="104"
                     Content="{DynamicResource DoneGuide}"
                     IsVisible="{Binding IsGuideDoneVisible}"
                     Click="OnDoneGuideClick" />
