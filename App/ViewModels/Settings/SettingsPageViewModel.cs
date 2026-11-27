@@ -256,7 +256,6 @@ public sealed partial class SettingsPageViewModel : PageViewModelBase, IDisposab
 
     private SettingsSectionViewModel? _selectedSection;
     private List<string> _sectionOrder = [.. SettingsSectionLayout.DefaultOrder];
-    private HashSet<string> _collapsedSections = new(StringComparer.OrdinalIgnoreCase);
     private readonly SemaphoreSlim _guiSaveSemaphore = new(1, 1);
     private readonly SemaphoreSlim _configurationProfileSwitchSemaphore = new(1, 1);
     private readonly Action<LocalizationFallbackInfo>? _localizationFallbackReporter;
@@ -686,9 +685,6 @@ public sealed partial class SettingsPageViewModel : PageViewModelBase, IDisposab
 
     /// <summary>Raised when the persisted section order changed and the navigation must be rebuilt.</summary>
     public event EventHandler? SectionLayoutChanged;
-
-    /// <summary>Raised when one section was collapsed or expanded.</summary>
-    public event EventHandler<SettingsSectionCollapseEventArgs>? SectionCollapsedChanged;
     public event EventHandler? UpdateAvailabilityChanged;
     public event EventHandler<ConfigurationContextChangedEventArgs>? ConfigurationContextChanged;
     public Func<CancellationToken, Task<UiOperationResult>>? BeforeConfigurationProfileSwitchAsync { private get; set; }
@@ -4173,10 +4169,7 @@ public sealed partial class SettingsPageViewModel : PageViewModelBase, IDisposab
                 continue;
             }
 
-            Sections.Add(new SettingsSectionViewModel(key, RootTexts[$"Settings.Section.{key}"])
-            {
-                IsCollapsed = _collapsedSections.Contains(key),
-            });
+            Sections.Add(new SettingsSectionViewModel(key, RootTexts[$"Settings.Section.{key}"]));
         }
 
         if (Sections.Count == 0)
@@ -4192,16 +4185,13 @@ public sealed partial class SettingsPageViewModel : PageViewModelBase, IDisposab
     }
 
     /// <summary>
-    /// Reads the persisted section order and collapsed-section list from the global configuration
-    /// (WPF <c>Gui.SettingOrders</c> / <c>Gui.CollapesStates</c>).
+    /// Reads the persisted section order from the global configuration
+    /// (WPF <c>Gui.SettingOrders</c>).
     /// </summary>
     private void LoadSectionLayout()
     {
         var globalValues = Runtime.ConfigurationService.CurrentConfig.GlobalValues;
         _sectionOrder = [.. SettingsSectionLayout.ReadOrder(globalValues)];
-        _collapsedSections = new HashSet<string>(
-            SettingsSectionLayout.ReadCollapsed(globalValues),
-            StringComparer.OrdinalIgnoreCase);
     }
 
     /// <summary>
@@ -4212,22 +4202,16 @@ public sealed partial class SettingsPageViewModel : PageViewModelBase, IDisposab
     {
         var globalValues = Runtime.ConfigurationService.CurrentConfig.GlobalValues;
         var order = SettingsSectionLayout.ReadOrder(globalValues);
-        var collapsed = SettingsSectionLayout.ReadCollapsed(globalValues);
-        if (_sectionOrder.SequenceEqual(order, StringComparer.Ordinal)
-            && _collapsedSections.SetEquals(collapsed))
+        if (_sectionOrder.SequenceEqual(order, StringComparer.Ordinal))
         {
             return false;
         }
 
         _sectionOrder = [.. order];
-        _collapsedSections = new HashSet<string>(collapsed, StringComparer.OrdinalIgnoreCase);
         RebuildSections(SelectedSection?.Key);
         RaiseSectionLayoutChanged();
         return true;
     }
-
-    public bool IsSectionCollapsed(string sectionKey)
-        => !string.IsNullOrWhiteSpace(sectionKey) && _collapsedSections.Contains(sectionKey);
 
     public IReadOnlyList<string> GetSectionOrder() => [.. _sectionOrder];
 
@@ -4269,42 +4253,6 @@ public sealed partial class SettingsPageViewModel : PageViewModelBase, IDisposab
         return false;
     }
 
-    /// <summary>
-    /// Collapses or expands one section. The state is persisted in WPF's <c>Gui.CollapesStates</c>.
-    /// </summary>
-    public async Task SetSectionCollapsedAsync(
-        string sectionKey,
-        bool collapsed,
-        CancellationToken cancellationToken = default)
-    {
-        if (!SettingsSectionLayout.IsKnownSection(sectionKey))
-        {
-            return;
-        }
-
-        var changed = collapsed ? _collapsedSections.Add(sectionKey) : _collapsedSections.Remove(sectionKey);
-        if (!changed)
-        {
-            ApplyCollapsedStateToSections();
-            return;
-        }
-
-        ApplyCollapsedStateToSections();
-        SectionCollapsedChanged?.Invoke(this, new SettingsSectionCollapseEventArgs(sectionKey, collapsed));
-        await PersistSectionLayoutAsync(cancellationToken);
-    }
-
-    public Task ToggleSectionCollapsedAsync(string sectionKey, CancellationToken cancellationToken = default)
-        => SetSectionCollapsedAsync(sectionKey, !IsSectionCollapsed(sectionKey), cancellationToken);
-
-    private void ApplyCollapsedStateToSections()
-    {
-        foreach (var section in Sections)
-        {
-            section.IsCollapsed = _collapsedSections.Contains(section.Key);
-        }
-    }
-
     private void RaiseSectionLayoutChanged()
     {
         SectionLayoutChanged?.Invoke(this, EventArgs.Empty);
@@ -4317,20 +4265,9 @@ public sealed partial class SettingsPageViewModel : PageViewModelBase, IDisposab
         var config = Runtime.ConfigurationService.CurrentConfig;
         var hadOrder = config.GlobalValues.TryGetValue(SettingsSectionLayout.SettingOrdersKey, out var previousOrder);
         var previousOrderNode = previousOrder?.DeepClone();
-        var hadCollapsed = config.GlobalValues.TryGetValue(SettingsSectionLayout.CollapsedSectionsKey, out var previousCollapsed);
-        var previousCollapsedNode = previousCollapsed?.DeepClone();
 
         config.GlobalValues[SettingsSectionLayout.SettingOrdersKey] =
             SettingsSectionLayout.CreateOrderNode(_sectionOrder);
-        if (_collapsedSections.Count == 0)
-        {
-            config.GlobalValues.Remove(SettingsSectionLayout.CollapsedSectionsKey);
-        }
-        else
-        {
-            config.GlobalValues[SettingsSectionLayout.CollapsedSectionsKey] =
-                SettingsSectionLayout.CreateCollapsedNode(_collapsedSections);
-        }
 
         try
         {
@@ -4339,12 +4276,12 @@ public sealed partial class SettingsPageViewModel : PageViewModelBase, IDisposab
         }
         catch (OperationCanceledException)
         {
-            RestoreSectionLayoutValues(config, hadOrder, previousOrderNode, hadCollapsed, previousCollapsedNode);
+            RestoreSectionLayoutValues(config, hadOrder, previousOrderNode);
             return false;
         }
         catch (Exception ex)
         {
-            RestoreSectionLayoutValues(config, hadOrder, previousOrderNode, hadCollapsed, previousCollapsedNode);
+            RestoreSectionLayoutValues(config, hadOrder, previousOrderNode);
             LastErrorMessage = string.Format(
                 RootTexts.GetOrDefault(
                     "Settings.SectionLayout.Error.SaveFailed",
@@ -4363,9 +4300,7 @@ public sealed partial class SettingsPageViewModel : PageViewModelBase, IDisposab
     private static void RestoreSectionLayoutValues(
         UnifiedConfig config,
         bool hadOrder,
-        JsonNode? previousOrderNode,
-        bool hadCollapsed,
-        JsonNode? previousCollapsedNode)
+        JsonNode? previousOrderNode)
     {
         if (hadOrder && previousOrderNode is not null)
         {
@@ -4374,15 +4309,6 @@ public sealed partial class SettingsPageViewModel : PageViewModelBase, IDisposab
         else
         {
             config.GlobalValues.Remove(SettingsSectionLayout.SettingOrdersKey);
-        }
-
-        if (hadCollapsed && previousCollapsedNode is not null)
-        {
-            config.GlobalValues[SettingsSectionLayout.CollapsedSectionsKey] = previousCollapsedNode;
-        }
-        else
-        {
-            config.GlobalValues.Remove(SettingsSectionLayout.CollapsedSectionsKey);
         }
     }
 
@@ -11864,19 +11790,6 @@ public sealed record TimerSettingsSnapshot(
 
         return updates;
     }
-}
-
-public sealed class SettingsSectionCollapseEventArgs : EventArgs
-{
-    public SettingsSectionCollapseEventArgs(string sectionKey, bool isCollapsed)
-    {
-        SectionKey = sectionKey;
-        IsCollapsed = isCollapsed;
-    }
-
-    public string SectionKey { get; }
-
-    public bool IsCollapsed { get; }
 }
 
 public sealed class GuiSettingsAppliedEventArgs : EventArgs

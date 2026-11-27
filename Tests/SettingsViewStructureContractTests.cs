@@ -142,26 +142,24 @@ public sealed class SettingsViewStructureContractTests
     }
 
     [Fact]
-    public void SettingsView_ShouldExposeSectionOrderAndCollapseContracts()
+    public void SettingsView_ShouldExposeSectionOrderContracts()
     {
         var root = GetMaaUnifiedRoot();
         var text = File.ReadAllText(Path.Combine(root, "App", "Features", "Root", "SettingsView.axaml"));
         var codeBehind = File.ReadAllText(Path.Combine(root, "App", "Features", "Root", "SettingsView.axaml.cs"));
         var styles = File.ReadAllText(Path.Combine(root, "App", "Styles", "SettingsShellStyles.axaml"));
 
-        Assert.Contains("Content=\"{Binding CollapseGlyph}\"", text, StringComparison.Ordinal);
-        Assert.Contains("Click=\"OnSectionCollapseToggleClick\"", text, StringComparison.Ordinal);
         Assert.Contains("x:Name=\"SectionNotification\"", text, StringComparison.Ordinal);
         Assert.DoesNotContain("x:Name=\"SectionBackground\"", text, StringComparison.Ordinal);
         Assert.DoesNotContain("x:Name=\"SectionExternalNotification\"", text, StringComparison.Ordinal);
 
         Assert.Contains("ApplySectionOrderToContentPanel()", codeBehind, StringComparison.Ordinal);
-        Assert.Contains("CreateCollapsedSectionHeader(", codeBehind, StringComparison.Ordinal);
-        Assert.Contains("SectionCollapsedChanged", codeBehind, StringComparison.Ordinal);
-        Assert.Contains("IsSectionCollapsed(", codeBehind, StringComparison.Ordinal);
 
-        Assert.Contains("Button.settings-rail-collapse", styles, StringComparison.Ordinal);
-        Assert.Contains("Button.settings-section-collapsed-header", styles, StringComparison.Ordinal);
+        // The settings page has no collapsible sections: neither the rail toggle nor the collapsed
+        // header rendering may come back without a visual design.
+        Assert.DoesNotContain("CollapseGlyph", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("SectionCollapsedChanged", codeBehind, StringComparison.Ordinal);
+        Assert.DoesNotContain("settings-rail-collapse", styles, StringComparison.Ordinal);
     }
 
     [Fact]

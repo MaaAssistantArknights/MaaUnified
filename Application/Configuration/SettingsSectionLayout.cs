@@ -5,18 +5,17 @@ namespace MAAUnified.Application.Configuration;
 /// <summary>
 /// One settings-page section. <see cref="Key"/> is the MAAUnified section key used by the
 /// navigation and views; <see cref="WpfKey"/> is the frozen WPF <c>SettingKey</c> enum name
-/// (dev-v2, <c>f464016813</c>) persisted in <c>Gui.SettingOrders</c> / <c>Gui.CollapesStates</c>.
+/// (dev-v2, <c>f464016813</c>) persisted in <c>Gui.SettingOrders</c>.
 /// </summary>
 public sealed record SettingsSectionDescriptor(string Key, string WpfKey);
 
 /// <summary>
-/// Settings-page section order and collapse persistence.
+/// Settings-page section order persistence.
 /// </summary>
 /// <remarks>
-/// WPF dev-v2 (<c>0bc04350c0</c>, <c>f7f23f0386</c>, <c>ff2d6cd2e7</c>, <c>b5412be3a1</c>,
-/// <c>f464016813</c>) stores the section order as a <c>SettingKey</c> list and the collapsed
-/// sections as another list under the global <c>Gui</c> object. MAAUnified keeps the same JSON
-/// property names and WPF enum values so a shared configuration is readable by both frontends,
+/// WPF dev-v2 (<c>b5412be3a1</c>, <c>f464016813</c>) stores the section order as a
+/// <c>SettingKey</c> list under the global <c>Gui</c> object. MAAUnified keeps the same JSON
+/// property name and WPF enum values so a shared configuration is readable by both frontends,
 /// while the runtime section keys stay MAAUnified-native.
 /// </remarks>
 public static class SettingsSectionLayout
@@ -24,22 +23,11 @@ public static class SettingsSectionLayout
     /// <summary>Global key holding the persisted section order (WPF <c>Gui.SettingOrders</c>).</summary>
     public const string SettingOrdersKey = "GUI.SettingOrders";
 
-    /// <summary>Global key holding the collapsed sections (WPF <c>Gui.CollapesStates</c>).</summary>
-    public const string CollapsedSectionsKey = "GUI.CollapesStates";
-
-    /// <summary>Prefix of the v6.3.7 per-section expander booleans (true = expanded).</summary>
-    public const string LegacyExpanderKeyPrefix = "GUI.Expander";
-
-    /// <summary>WPF key of the background section merged into <c>UiSettings</c> (dev-v2 <c>f464016813</c>).</summary>
-    public const string LegacyBackgroundWpfKey = "BackgroundSettings";
-
     /// <summary>WPF key of the external-notification section merged into <c>NotificationSettings</c>.</summary>
     public const string LegacyExternalNotificationWpfKey = "ExternalNotificationSettings";
 
     /// <summary>WPF key of the merged notification section.</summary>
     public const string NotificationWpfKey = "NotificationSettings";
-
-    private const string LegacyExpanderPrefix = "Expander";
 
     private static readonly SettingsSectionDescriptor[] _sections =
     [
@@ -145,47 +133,13 @@ public static class SettingsSectionLayout
         return result;
     }
 
-    /// <summary>
-    /// Normalizes a persisted collapsed-section list. The merged sections do not inherit collapse
-    /// state (<c>f464016813</c>), so legacy Background/ExternalNotification entries are dropped.
-    /// </summary>
-    public static IReadOnlyList<string> NormalizeCollapsed(JsonNode? node)
-    {
-        var entries = EnumerateStringEntries(node);
-        var result = new List<string>(entries.Count);
-        foreach (var entry in entries)
-        {
-            if (string.Equals(entry, LegacyBackgroundWpfKey, StringComparison.OrdinalIgnoreCase)
-                || string.Equals(entry, LegacyExternalNotificationWpfKey, StringComparison.OrdinalIgnoreCase))
-            {
-                continue;
-            }
-
-            var mapped = TryMapSectionName(entry);
-            if (mapped is null || result.Contains(mapped, StringComparer.OrdinalIgnoreCase))
-            {
-                continue;
-            }
-
-            result.Add(mapped);
-        }
-
-        return result;
-    }
-
     public static JsonArray CreateOrderNode(IEnumerable<string> sectionKeys) => CreateWpfNameArray(sectionKeys);
-
-    public static JsonArray CreateCollapsedNode(IEnumerable<string> sectionKeys) => CreateWpfNameArray(sectionKeys);
 
     public static IReadOnlyList<string> ReadOrder(IReadOnlyDictionary<string, JsonNode?> globalValues)
         => globalValues.TryGetValue(SettingOrdersKey, out var node) ? NormalizeOrder(node) : DefaultOrder;
 
-    public static IReadOnlyList<string> ReadCollapsed(IReadOnlyDictionary<string, JsonNode?> globalValues)
-        => globalValues.TryGetValue(CollapsedSectionsKey, out var node) ? NormalizeCollapsed(node) : [];
-
     /// <summary>
-    /// Migrates the v6.3.7 per-section expander booleans (<c>GUI.ExpanderXxx</c>, true = expanded)
-    /// into the collapsed-section list and normalizes both layout lists in place. Idempotent.
+    /// Normalizes the persisted section order in place. Idempotent.
     /// </summary>
     /// <returns><see langword="true"/> when the global values were changed.</returns>
     public static bool NormalizeGlobalLayout(IDictionary<string, JsonNode?> globalValues)
@@ -193,31 +147,7 @@ public static class SettingsSectionLayout
         ArgumentNullException.ThrowIfNull(globalValues);
         var changed = false;
 
-        var collapsed = globalValues.TryGetValue(CollapsedSectionsKey, out var collapsedNode)
-            ? new List<string>(NormalizeCollapsed(collapsedNode))
-            : [];
-
-        foreach (var key in globalValues.Keys
-                     .Where(static key => key.StartsWith(LegacyExpanderKeyPrefix, StringComparison.OrdinalIgnoreCase))
-                     .ToArray())
-        {
-            var suffix = key[LegacyExpanderKeyPrefix.Length..];
-            // v6.3.7 defaulted every expander to true; a missing/invalid value must not collapse
-            // the section, so treat unreadable payloads as expanded.
-            var expanded = !TryReadBoolean(globalValues[key], out var parsed) || parsed;
-            globalValues.Remove(key);
-            changed = true;
-
-            var mapped = TryMapSectionName(suffix);
-            if (mapped is null || expanded || collapsed.Contains(mapped, StringComparer.OrdinalIgnoreCase))
-            {
-                continue;
-            }
-
-            collapsed.Add(mapped);
-        }
-
-        // Fresh configurations keep the layout keys absent: the default order is applied on read,
+        // Fresh configurations keep the layout key absent: the default order is applied on read,
         // so a load without any layout key must not rewrite (and thereby dirty) the config file.
         if (globalValues.ContainsKey(SettingOrdersKey))
         {
@@ -228,20 +158,6 @@ public static class SettingsSectionLayout
                 globalValues[SettingOrdersKey] = orderValue;
                 changed = true;
             }
-        }
-
-        var hadCollapsed = globalValues.ContainsKey(CollapsedSectionsKey);
-        if (!hadCollapsed && collapsed.Count == 0)
-        {
-            return changed;
-        }
-
-        globalValues.TryGetValue(CollapsedSectionsKey, out var currentCollapsedNode);
-        var collapsedValue = CreateCollapsedNode(collapsed);
-        if (!JsonNode.DeepEquals(currentCollapsedNode, collapsedValue))
-        {
-            globalValues[CollapsedSectionsKey] = collapsedValue;
-            changed = true;
         }
 
         return changed;
@@ -287,43 +203,5 @@ public static class SettingsSectionLayout
         }
 
         return result;
-    }
-
-    private static bool TryReadBoolean(JsonNode? node, out bool value)
-    {
-        value = false;
-        if (node is not JsonValue jsonValue)
-        {
-            return false;
-        }
-
-        if (jsonValue.TryGetValue(out bool parsedBool))
-        {
-            value = parsedBool;
-            return true;
-        }
-
-        if (jsonValue.TryGetValue(out int parsedInt))
-        {
-            value = parsedInt != 0;
-            return true;
-        }
-
-        if (jsonValue.TryGetValue(out string? text) && !string.IsNullOrWhiteSpace(text))
-        {
-            if (bool.TryParse(text.Trim(), out var parsedText))
-            {
-                value = parsedText;
-                return true;
-            }
-
-            if (int.TryParse(text.Trim(), out var parsedTextInt))
-            {
-                value = parsedTextInt != 0;
-                return true;
-            }
-        }
-
-        return false;
     }
 }

@@ -15,10 +15,9 @@ using MAAUnified.Platform;
 namespace MAAUnified.Tests;
 
 /// <summary>
-/// P1-11 / P1-35: settings-page section order and collapse persistence (WPF
-/// <c>Gui.SettingOrders</c> / <c>Gui.CollapesStates</c>) plus the dev-v2 section reorg and the
-/// global Performance section (WPF <c>0bc04350c0</c>, <c>f7f23f0386</c>, <c>ff2d6cd2e7</c>,
-/// <c>b5412be3a1</c>, <c>f464016813</c>).
+/// P1-11 / P1-35: settings-page section order persistence (WPF <c>Gui.SettingOrders</c>) plus the
+/// dev-v2 section reorg and the global Performance section (WPF <c>b5412be3a1</c>,
+/// <c>f464016813</c>).
 /// </summary>
 public sealed class SettingsSectionLayoutFeatureTests
 {
@@ -72,67 +71,25 @@ public sealed class SettingsSectionLayoutFeatureTests
     }
 
     [Fact]
-    public void NormalizeCollapsed_ShouldNotInheritStateForMergedSections()
-    {
-        var node = new JsonArray(
-            "BackgroundSettings",
-            "ExternalNotificationSettings",
-            "NotificationSettings",
-            "NotificationSettings",
-            "GameSettings",
-            "3",
-            "Nope");
-
-        var collapsed = SettingsSectionLayout.NormalizeCollapsed(node);
-
-        Assert.Equal(["Notification", "Game"], collapsed);
-    }
-
-    [Fact]
-    public void NormalizeGlobalLayout_ShouldMigrateLegacyExpanderBooleans()
-    {
-        var globals = new Dictionary<string, JsonNode?>(StringComparer.OrdinalIgnoreCase)
-        {
-            // v6.3.7 persistExpanderXxx: true = expanded.
-            ["GUI.ExpanderUiSettings"] = JsonValue.Create(false),
-            ["GUI.ExpanderGameSettings"] = JsonValue.Create(true),
-            ["GUI.ExpanderExternalNotificationSettings"] = JsonValue.Create(false),
-            ["GUI.ExpanderBackgroundSettings"] = JsonValue.Create(false),
-            ["GUI.ExpanderUnknownSettings"] = JsonValue.Create(false),
-            ["GUI.Localization"] = JsonValue.Create("zh-cn"),
-        };
-
-        var changed = SettingsSectionLayout.NormalizeGlobalLayout(globals);
-
-        Assert.True(changed);
-        Assert.DoesNotContain(globals.Keys, key => key.StartsWith("GUI.Expander", StringComparison.OrdinalIgnoreCase));
-        Assert.Equal("zh-cn", globals["GUI.Localization"]?.GetValue<string>());
-
-        // No persisted order means "use the default order"; the migration must not dirty the
-        // config just to materialize the defaults.
-        Assert.False(globals.ContainsKey(SettingsSectionLayout.SettingOrdersKey));
-
-        // Only the explicitly collapsed, still-existing section survives; the merged external
-        // notification section does not inherit its old collapse state.
-        var collapsed = Assert.IsType<JsonArray>(globals[SettingsSectionLayout.CollapsedSectionsKey]);
-        Assert.Equal(["UiSettings"], collapsed.Select(item => item?.GetValue<string>()));
-    }
-
-    [Fact]
     public void NormalizeGlobalLayout_ShouldBeIdempotent()
     {
         var globals = new Dictionary<string, JsonNode?>(StringComparer.OrdinalIgnoreCase)
         {
-            ["GUI.ExpanderUiSettings"] = JsonValue.Create(false),
-            ["GUI.ExpanderGameSettings"] = JsonValue.Create(true),
+            [SettingsSectionLayout.SettingOrdersKey] = new JsonArray("BackgroundSettings", "UiSettings", "Nope"),
         };
 
         Assert.True(SettingsSectionLayout.NormalizeGlobalLayout(globals));
-        Assert.False(SettingsSectionLayout.NormalizeGlobalLayout(globals));
+
+        // A fresh config without any layout key must not be dirtied just to materialize defaults.
+        var untouched = new Dictionary<string, JsonNode?>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["GUI.Localization"] = JsonValue.Create("zh-cn"),
+        };
+        Assert.False(SettingsSectionLayout.NormalizeGlobalLayout(untouched));
     }
 
     [Fact]
-    public async Task Load_ShouldMigrateLegacyExpanderBooleansIntoCollapsedSections()
+    public async Task Load_ShouldNormalizePersistedSectionOrder()
     {
         var root = CreateTempRoot();
         await WriteConfigAsync(
@@ -143,9 +100,6 @@ public sealed class SettingsSectionLayoutFeatureTests
               "CurrentProfile": "Default",
               "Profiles": { "Default": { "Values": {}, "TaskQueue": [] } },
               "GlobalValues": {
-                "GUI.ExpanderSwitchConfiguration": false,
-                "GUI.ExpanderGameSettings": true,
-                "GUI.ExpanderExternalNotificationSettings": false,
                 "GUI.SettingOrders": [ "GameSettings", "BackgroundSettings", "UiSettings" ]
               },
               "Migration": {}
@@ -156,54 +110,23 @@ public sealed class SettingsSectionLayoutFeatureTests
         await service.LoadOrBootstrapAsync();
 
         var globals = service.CurrentConfig.GlobalValues;
-        Assert.DoesNotContain(globals.Keys, key => key.StartsWith("GUI.Expander", StringComparison.OrdinalIgnoreCase));
         var order = Assert.IsType<JsonArray>(globals[SettingsSectionLayout.SettingOrdersKey]);
         Assert.Equal("GameSettings", order[0]?.GetValue<string>());
         Assert.Equal("UiSettings", order[1]?.GetValue<string>());
         Assert.DoesNotContain("BackgroundSettings", order.Select(item => item?.GetValue<string>()));
-        var collapsed = Assert.IsType<JsonArray>(globals[SettingsSectionLayout.CollapsedSectionsKey]);
-        Assert.Equal(["SwitchConfiguration"], collapsed.Select(item => item?.GetValue<string>()));
 
-        // The migration is persisted so the same legacy keys are not rediscovered on every start.
+        // The normalized order is persisted so the same legacy entries are not rediscovered on
+        // every start.
         var persisted = Assert.IsType<JsonObject>(
             JsonNode.Parse(await File.ReadAllTextAsync(Path.Combine(root, "config", "avalonia.json"))));
         var persistedGlobals = Assert.IsType<JsonObject>(persisted["GlobalValues"]);
         Assert.DoesNotContain(
-            persistedGlobals.Select(property => property.Key),
-            key => key.StartsWith("GUI.Expander", StringComparison.OrdinalIgnoreCase));
+            persistedGlobals[SettingsSectionLayout.SettingOrdersKey]!.AsArray().Select(item => item?.GetValue<string>()),
+            value => string.Equals(value, "BackgroundSettings", StringComparison.Ordinal));
     }
 
     [Fact]
-    public async Task LegacyGuiNewImport_ShouldMigrateExpanderBooleansIntoCollapsedSections()
-    {
-        var root = CreateTempRoot();
-        await File.WriteAllTextAsync(
-            Path.Combine(root, "config", "gui.new.json"),
-            """
-            {
-              "Current": "Default",
-              "Configurations": { "Default": {} },
-              "GUI": {
-                "Localization": "zh-cn",
-                "ExpanderUiSettings": false,
-                "ExpanderGameSettings": true,
-                "ExpanderExternalNotificationSettings": false
-              }
-            }
-            """);
-
-        var service = CreateService(root);
-        var report = await service.ImportLegacyAsync(ImportSource.GuiNewOnly, manualImport: false);
-
-        Assert.True(report.Success);
-        var globals = service.CurrentConfig.GlobalValues;
-        Assert.DoesNotContain(globals.Keys, key => key.StartsWith("GUI.Expander", StringComparison.OrdinalIgnoreCase));
-        var collapsed = Assert.IsType<JsonArray>(globals[SettingsSectionLayout.CollapsedSectionsKey]);
-        Assert.Equal(["UiSettings"], collapsed.Select(item => item?.GetValue<string>()));
-    }
-
-    [Fact]
-    public async Task GuiNewImport_ShouldPersistSectionOrderAndCollapseStateFromDevV2()
+    public async Task GuiNewImport_ShouldPersistSectionOrderFromDevV2()
     {
         var root = CreateTempRoot();
         await File.WriteAllTextAsync(
@@ -214,8 +137,7 @@ public sealed class SettingsSectionLayoutFeatureTests
               "Configurations": { "Default": {} },
               "Gui": {
                 "Localization": "en-us",
-                "SettingOrders": [ "UiSettings", "ExternalNotificationSettings", "BackgroundSettings", "AboutUs", "Nope" ],
-                "CollapesStates": [ "NotificationSettings", "BackgroundSettings", "ExternalNotificationSettings", "Bogus" ]
+                "SettingOrders": [ "UiSettings", "ExternalNotificationSettings", "BackgroundSettings", "AboutUs", "Nope" ]
               }
             }
             """);
@@ -234,12 +156,9 @@ public sealed class SettingsSectionLayoutFeatureTests
         Assert.DoesNotContain("BackgroundSettings", orderNames);
         Assert.DoesNotContain("Nope", orderNames);
 
-        var collapsed = Assert.IsType<JsonArray>(globals[SettingsSectionLayout.CollapsedSectionsKey]);
-        Assert.Equal(["NotificationSettings"], collapsed.Select(item => item?.GetValue<string>()));
         Assert.DoesNotContain(
             report.Warnings,
-            warning => warning.Contains("SettingOrders", StringComparison.Ordinal)
-                       || warning.Contains("CollapesStates", StringComparison.Ordinal));
+            warning => warning.Contains("SettingOrders", StringComparison.Ordinal));
 
         // Round-trip: a second load must not change the normalized layout again.
         var reloaded = CreateService(root);
@@ -313,14 +232,13 @@ public sealed class SettingsSectionLayoutFeatureTests
     }
 
     [Fact]
-    public async Task ViewModel_WithoutLayoutKeys_ShouldUseDefaultOrderAndNoCollapsedSections()
+    public async Task ViewModel_WithoutLayoutKeys_ShouldUseDefaultOrder()
     {
         await using var fixture = await RuntimeFixture.CreateAsync();
         var vm = new SettingsPageViewModel(fixture.Runtime, new ConnectionGameSharedStateViewModel());
         await vm.InitializeAsync();
 
         Assert.Equal(ExpectedDefaultOrder, vm.Sections.Select(section => section.Key));
-        Assert.All(vm.Sections, section => Assert.False(section.IsCollapsed));
         Assert.Equal(ExpectedDefaultOrder[0], vm.SelectedSection?.Key);
     }
 
@@ -350,31 +268,7 @@ public sealed class SettingsSectionLayoutFeatureTests
     }
 
     [Fact]
-    public async Task ViewModel_CollapseToggle_ShouldPersistAndRestoreWpfCollapsedNames()
-    {
-        await using var fixture = await RuntimeFixture.CreateAsync();
-        var vm = new SettingsPageViewModel(fixture.Runtime, new ConnectionGameSharedStateViewModel());
-        await vm.InitializeAsync();
-
-        await vm.ToggleSectionCollapsedAsync("Notification");
-
-        Assert.True(vm.IsSectionCollapsed("Notification"));
-        Assert.True(vm.Sections.Single(section => section.Key == "Notification").IsCollapsed);
-        var stored = Assert.IsType<JsonArray>(
-            fixture.Config.CurrentConfig.GlobalValues[SettingsSectionLayout.CollapsedSectionsKey]);
-        Assert.Equal(["NotificationSettings"], stored.Select(item => item?.GetValue<string>()));
-
-        vm.ReloadSectionLayout();
-        Assert.True(vm.IsSectionCollapsed("Notification"));
-
-        await vm.ToggleSectionCollapsedAsync("Notification");
-        Assert.False(vm.IsSectionCollapsed("Notification"));
-        Assert.False(
-            fixture.Config.CurrentConfig.GlobalValues.ContainsKey(SettingsSectionLayout.CollapsedSectionsKey));
-    }
-
-    [Fact]
-    public async Task ViewModel_ShouldReadWpfOrderAndCollapseAndDropRemovedSections()
+    public async Task ViewModel_ShouldReadWpfOrderAndDropRemovedSections()
     {
         await using var fixture = await RuntimeFixture.CreateAsync();
         fixture.Config.CurrentConfig.GlobalValues[SettingsSectionLayout.SettingOrdersKey] = new JsonArray(
@@ -382,11 +276,6 @@ public sealed class SettingsSectionLayoutFeatureTests
             "ExternalNotificationSettings",
             "BogusSection",
             "UiSettings");
-        fixture.Config.CurrentConfig.GlobalValues[SettingsSectionLayout.CollapsedSectionsKey] = new JsonArray(
-            "BackgroundSettings",
-            "ExternalNotificationSettings",
-            "NotificationSettings",
-            "3");
         await fixture.Config.SaveAsync();
 
         var vm = new SettingsPageViewModel(fixture.Runtime, new ConnectionGameSharedStateViewModel());
@@ -395,8 +284,6 @@ public sealed class SettingsSectionLayoutFeatureTests
         Assert.Equal("Notification", vm.Sections[0].Key);
         Assert.Equal("GUI", vm.Sections[1].Key);
         Assert.Equal(ExpectedDefaultOrder.Length, vm.Sections.Count);
-        Assert.True(vm.IsSectionCollapsed("Notification"));
-        Assert.Equal(["Notification"], vm.Sections.Where(section => section.IsCollapsed).Select(section => section.Key));
     }
 
     [Fact]

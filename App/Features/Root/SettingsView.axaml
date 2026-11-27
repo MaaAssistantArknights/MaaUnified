@@ -17,15 +17,8 @@
         <controls:AppSelectionList.ItemTemplate>
           <DataTemplate DataType="settingsVm:SettingsSectionViewModel">
             <Border Classes="app-selection-list-item-shell settings-rail-item">
-              <Grid ColumnDefinitions="*,Auto">
-                <TextBlock Classes="settings-rail-item-text long-wrap"
-                           Text="{Binding DisplayName}" />
-                <Button Grid.Column="1"
-                        Classes="app-button settings-rail-collapse"
-                        Content="{Binding CollapseGlyph}"
-                        Click="OnSectionCollapseToggleClick"
-                        Focusable="False" />
-              </Grid>
+              <TextBlock Classes="settings-rail-item-text long-wrap"
+                         Text="{Binding DisplayName}" />
             </Border>
           </DataTemplate>
         </controls:AppSelectionList.ItemTemplate>

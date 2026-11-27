@@ -8,7 +8,6 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Avalonia.Layout;
-using Avalonia.Media;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using MAAUnified.App.Controls;
@@ -44,7 +43,6 @@ public partial class SettingsView : UserControl, INotifyPropertyChanged
     private readonly Dictionary<string, TextBlock> _sectionTitleAnchors = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, double> _sectionPlaceholderHeights = new(StringComparer.OrdinalIgnoreCase);
     private readonly HashSet<string> _materializedSections = new(StringComparer.OrdinalIgnoreCase);
-    private readonly HashSet<string> _renderedCollapsedHeaders = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, double> _sectionTopCache = new(StringComparer.OrdinalIgnoreCase);
     private ScrollViewer? _sectionScrollViewer;
     private StackPanel? _sectionContentPanel;
@@ -81,7 +79,6 @@ public partial class SettingsView : UserControl, INotifyPropertyChanged
             RebuildSectionAnchors();
             EnsureSectionMaterializationInitialized();
             EnsureCurrentSectionMaterialized();
-            ApplyAllSectionCollapseStates();
             Dispatcher.UIThread.Post(ScrollToSelectedSection, DispatcherPriority.Loaded);
             StartProgressiveSectionMaterialization();
         };
@@ -123,7 +120,6 @@ public partial class SettingsView : UserControl, INotifyPropertyChanged
                 RebuildSectionAnchors();
                 EnsureSectionMaterializationInitialized(forceReset: true);
                 EnsureCurrentSectionMaterialized();
-                ApplyAllSectionCollapseStates();
                 ScrollToSelectedSection();
                 StartProgressiveSectionMaterialization();
             }, DispatcherPriority.Loaded);
@@ -157,7 +153,6 @@ public partial class SettingsView : UserControl, INotifyPropertyChanged
         RebuildSectionAnchors();
         EnsureSectionMaterializationInitialized(forceReset: true);
         EnsureCurrentSectionMaterialized();
-        ApplyAllSectionCollapseStates();
         StartProgressiveSectionMaterialization();
     }
 
@@ -199,7 +194,6 @@ public partial class SettingsView : UserControl, INotifyPropertyChanged
         {
             _observedViewModel.PropertyChanged -= OnViewModelPropertyChanged;
             _observedViewModel.SectionLayoutChanged -= OnSectionLayoutChanged;
-            _observedViewModel.SectionCollapsedChanged -= OnSectionCollapsedChanged;
         }
 
         _observedViewModel = VM;
@@ -207,7 +201,6 @@ public partial class SettingsView : UserControl, INotifyPropertyChanged
         {
             _observedViewModel.PropertyChanged += OnViewModelPropertyChanged;
             _observedViewModel.SectionLayoutChanged += OnSectionLayoutChanged;
-            _observedViewModel.SectionCollapsedChanged += OnSectionCollapsedChanged;
         }
     }
 
@@ -225,7 +218,6 @@ public partial class SettingsView : UserControl, INotifyPropertyChanged
         RebuildSectionAnchors();
         EnsureSectionMaterializationInitialized(forceReset: true);
         EnsureCurrentSectionMaterialized();
-        ApplyAllSectionCollapseStates();
         InvalidateSectionTopCache();
         Dispatcher.UIThread.Post(
             () =>
@@ -245,135 +237,6 @@ public partial class SettingsView : UserControl, INotifyPropertyChanged
                     intervalMs: LocalizedSectionRefreshIntervalMs);
             },
             DispatcherPriority.Loaded);
-    }
-
-    private void OnSectionCollapsedChanged(object? sender, SettingsSectionCollapseEventArgs e)
-    {
-        if (!Dispatcher.UIThread.CheckAccess())
-        {
-            Dispatcher.UIThread.Post(() => OnSectionCollapsedChanged(sender, e), DispatcherPriority.Loaded);
-            return;
-        }
-
-        ApplySectionCollapseState(e.SectionKey);
-    }
-
-    private void ApplyAllSectionCollapseStates()
-    {
-        foreach (var section in VM?.Sections ?? [])
-        {
-            ApplySectionCollapseState(section.Key);
-        }
-    }
-
-    /// <summary>
-    /// Renders a compact header for a collapsed section (WPF Expander semantics) instead of the
-    /// full section content; clicking the header expands the section again.
-    /// </summary>
-    private void ApplySectionCollapseState(string sectionKey)
-    {
-        if (string.IsNullOrWhiteSpace(sectionKey)
-            || !_sectionAnchors.TryGetValue(sectionKey, out var anchor)
-            || VM is not { } vm)
-        {
-            return;
-        }
-
-        var isCollapsed = vm.IsSectionCollapsed(sectionKey);
-        if (isCollapsed == _renderedCollapsedHeaders.Contains(sectionKey))
-        {
-            return;
-        }
-
-        if (isCollapsed)
-        {
-            DetachMaterializedSectionContent(sectionKey, anchor);
-            if (_renderedCollapsedHeaders.Add(sectionKey))
-            {
-                var header = CreateCollapsedSectionHeader(sectionKey);
-                anchor.Child = header;
-                UpdateSectionTitleAnchor(sectionKey, header);
-            }
-        }
-        else
-        {
-            _renderedCollapsedHeaders.Remove(sectionKey);
-            anchor.Child = null;
-            _sectionTitleAnchors.Remove(sectionKey);
-            EnsureSectionMaterializedCore(sectionKey, loadDeferredData: true);
-        }
-
-        InvalidateSectionTopCache();
-        QueueSectionLayoutRefresh();
-    }
-
-    private void DetachMaterializedSectionContent(string sectionKey, Border anchor)
-    {
-        if (_materializedSectionContent.TryGetValue(sectionKey, out var content)
-            && ReferenceEquals(anchor.Child, content))
-        {
-            anchor.Child = null;
-        }
-
-        _materializedSectionContent.Remove(sectionKey);
-        _materializedSections.Remove(sectionKey);
-        ClearSectionPlaceholderHeight(anchor);
-    }
-
-    private Control CreateCollapsedSectionHeader(string sectionKey)
-    {
-        var section = VM?.Sections.FirstOrDefault(
-            item => string.Equals(item.Key, sectionKey, StringComparison.OrdinalIgnoreCase));
-        var panel = new StackPanel
-        {
-            Orientation = Orientation.Horizontal,
-            Spacing = 8,
-            VerticalAlignment = VerticalAlignment.Center,
-        };
-        panel.Children.Add(new TextBlock
-        {
-            Text = "▸",
-            Classes = { "settings-section-collapse-glyph" },
-            VerticalAlignment = VerticalAlignment.Center,
-        });
-        var title = new TextBlock
-        {
-            Text = section?.DisplayName ?? sectionKey,
-            Classes = { "settings-page-title" },
-            VerticalAlignment = VerticalAlignment.Center,
-        };
-        panel.Children.Add(title);
-
-        var button = new Button
-        {
-            Content = panel,
-            Tag = sectionKey,
-            Classes = { "settings-section-collapsed-header" },
-            HorizontalAlignment = HorizontalAlignment.Left,
-            Background = Brushes.Transparent,
-            BorderThickness = new Thickness(0),
-            Padding = new Thickness(4),
-        };
-        button.Click += OnCollapsedSectionHeaderClick;
-        return button;
-    }
-
-    private async void OnCollapsedSectionHeaderClick(object? sender, RoutedEventArgs e)
-    {
-        if (sender is Control { Tag: string sectionKey } && VM is { } vm)
-        {
-            e.Handled = true;
-            await vm.SetSectionCollapsedAsync(sectionKey, false);
-        }
-    }
-
-    private async void OnSectionCollapseToggleClick(object? sender, RoutedEventArgs e)
-    {
-        if ((sender as Control)?.DataContext is SettingsSectionViewModel section && VM is { } vm)
-        {
-            e.Handled = true;
-            await vm.ToggleSectionCollapsedAsync(section.Key);
-        }
     }
 
     private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
@@ -467,7 +330,6 @@ public partial class SettingsView : UserControl, INotifyPropertyChanged
         }
 
         EnsureCurrentSectionMaterialized();
-        ApplyAllSectionCollapseStates();
         _ = RecordSettingsViewTimingAsync(
             "SettingsView.RefreshLocalizedSections.MaterializeCurrent",
             step,
@@ -681,7 +543,6 @@ public partial class SettingsView : UserControl, INotifyPropertyChanged
         _sectionPlaceholderHeights.Clear();
         _sectionTitleAnchors.Clear();
         _materializedSections.Clear();
-        _renderedCollapsedHeaders.Clear();
         InvalidateSectionTopCache();
     }
 
@@ -741,12 +602,6 @@ public partial class SettingsView : UserControl, INotifyPropertyChanged
             || _materializedSections.Contains(key)
             || !_sectionAnchors.TryGetValue(key, out var anchor))
         {
-            return false;
-        }
-
-        if (VM?.IsSectionCollapsed(key) == true)
-        {
-            ApplySectionCollapseState(key);
             return false;
         }
 
@@ -954,7 +809,7 @@ public partial class SettingsView : UserControl, INotifyPropertyChanged
     {
         foreach (var sectionKey in ResolveSectionOrder())
         {
-            if (_materializedSections.Contains(sectionKey) || _renderedCollapsedHeaders.Contains(sectionKey))
+            if (_materializedSections.Contains(sectionKey))
             {
                 continue;
             }
@@ -979,7 +834,6 @@ public partial class SettingsView : UserControl, INotifyPropertyChanged
 
         var pendingSections = ResolveProgressiveMaterializationTargets()
             .Where(sectionKey => !_materializedSections.Contains(sectionKey))
-            .Where(sectionKey => !vm.IsSectionCollapsed(sectionKey))
             .ToArray();
         if (pendingSections.Length == 0)
         {

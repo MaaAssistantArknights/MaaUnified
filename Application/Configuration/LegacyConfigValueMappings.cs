@@ -271,9 +271,8 @@ internal static class LegacyConfigValueMappings
         // dev-v2 f464016813 nests the software rendering switch in Gui.Performance; the flat key
         // only survives until the load-time migration rewrites it.
         ["Performance.IgnoreBadModulesAndUseSoftwareRendering"] = "Performance.IgnoreBadModulesAndUseSoftwareRendering",
-        // Settings-page section order / collapse state (dev-v2 0bc04350c0, ff2d6cd2e7).
+        // Settings-page section order (dev-v2 b5412be3a1).
         ["SettingOrders"] = "GUI.SettingOrders",
-        ["CollapesStates"] = "GUI.CollapesStates",
     };
 
     private static readonly Dictionary<string, string> ClientTypeAliases = new(StringComparer.OrdinalIgnoreCase)

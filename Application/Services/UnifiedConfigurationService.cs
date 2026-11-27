@@ -295,7 +295,7 @@ public sealed class UnifiedConfigurationService
                     var migratedCopilotSettingCount = MigrateCopilotSettingsToProfiles(CurrentConfig);
                     var migratedPerformanceSettingCount = MigratePerformanceSettingsToGlobal(CurrentConfig);
                     // dev-v2 f464016813 merges ExternalNotificationSettings into NotificationSettings and
-                    // drops the removed BackgroundSettings key; v6.3.7 expander booleans become collapse state.
+                    // drops the removed BackgroundSettings key from the persisted section order.
                     var normalizedSectionLayout = SettingsSectionLayout.NormalizeGlobalLayout(CurrentConfig.GlobalValues);
                     var legacyConversionReport = new ImportReport
                     {
@@ -390,7 +390,7 @@ public sealed class UnifiedConfigurationService
                     if (normalizedSectionLayout)
                     {
                         LogService.Info(
-                            "Normalized the settings-page section order and collapse state in config/avalonia.json.");
+                            "Normalized the settings-page section order in config/avalonia.json.");
                     }
 
                     if (decryptedLegacySensitiveValueCount > 0)
@@ -609,7 +609,7 @@ public sealed class UnifiedConfigurationService
             // WPF dev-v2 (382009b97b / 5b39509df6) moves Copilot list/settings into each profile.
             MigrateCopilotSettingsToProfiles(config);
             // WPF dev-v2 (f464016813) makes the Performance section global and merges the
-            // settings-page sections; normalize both shapes before the imported config is saved.
+            // settings-page sections; normalize the persisted section order before the import is saved.
             MigratePerformanceSettingsToGlobal(config);
             SettingsSectionLayout.NormalizeGlobalLayout(config.GlobalValues);
 
