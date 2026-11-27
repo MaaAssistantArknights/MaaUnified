@@ -5,6 +5,7 @@ using MAAUnified.Application.Models;
 using MAAUnified.Application.Services.Features;
 using MAAUnified.CoreBridge;
 using MAAUnified.Compat.Constants;
+using MAAUnified.Platform;
 
 namespace MAAUnified.Tests;
 
@@ -130,11 +131,10 @@ public sealed class ToolboxExternalNotificationTests
     }
 
     [Fact]
-    public async Task TaskChainError_ExternalNotificationFailure_RaisesErrorDialogFeedback()
+    public async Task TaskChainError_ExternalNotificationFailure_ShowsInAppWarning()
     {
-        // WPF frozen 23ddd271 (ExternalNotificationService.SendAsync) toasts failed
-        // automatic sends; MAAUnified mirrors the main queue's error-dialog feedback
-        // for toolbox sends instead of leaving only a warn log line.
+        // WPF frozen 23ddd271 (ExternalNotificationService.SendAsync) toasts failed automatic
+        // sends and the run keeps going; MAAUnified must not raise the modal error dialog here.
         var provider = new ScriptedNotificationProviderFeatureService
         {
             SendHandler = static _ => UiOperationResult.Fail(
@@ -142,6 +142,10 @@ public sealed class ToolboxExternalNotificationTests
                 "network down"),
         };
         await using var fixture = await ToolboxTestFixture.CreateAsync(
+            globalSeeds: new Dictionary<string, string>
+            {
+                [ConfigurationKeys.Localization] = "en-us",
+            },
             profileSeeds: new Dictionary<string, JsonNode?>
             {
                 [ConfigurationKeys.ExternalNotificationEnabled] = JsonValue.Create("Bark"),
@@ -150,6 +154,9 @@ public sealed class ToolboxExternalNotificationTests
                 [ConfigurationKeys.ExternalNotificationBarkServer] = JsonValue.Create("https://api.day.app"),
             },
             notificationProviderFeatureService: provider);
+        var notifications = new ConcurrentQueue<SystemNotificationRequest>();
+        ((INotificationInteractionSource)fixture.Runtime.Platform.NotificationService).InAppNotificationRequested +=
+            (_, e) => notifications.Enqueue(e.Notification);
         var raised = new ConcurrentQueue<DialogErrorRaisedEvent>();
         fixture.Runtime.DialogFeatureService.ErrorRaised += (_, e) => raised.Enqueue(e);
         var vm = new ToolboxPageViewModel(fixture.Runtime, fixture.ConnectionState);
@@ -165,9 +172,14 @@ public sealed class ToolboxExternalNotificationTests
 
         Assert.True(await WaitForConditionAsync(() => provider.SendCalls.Count > 0));
         Assert.True(await WaitForConditionAsync(
-            () => raised.Any(e => string.Equals(e.Context, "Toolbox.Notification.Error", StringComparison.Ordinal))));
-        Assert.True(raised.TryPeek(out var failure));
-        Assert.Equal(UiErrorCode.NotificationProviderNetworkFailure, failure!.Result.Error?.Code);
+            () => notifications.Any(n => n.InAppSeverity == InAppNotificationSeverity.Warning)));
+        Assert.Empty(raised);
+        var warning = Assert.Single(
+            notifications,
+            n => n.InAppSeverity == InAppNotificationSeverity.Warning);
+        Assert.False(warning.UseSystemNotification);
+        Assert.Equal("External notification failed", warning.Title);
+        Assert.Contains("Bark", warning.Message, StringComparison.Ordinal);
     }
 
     private static CoreCallbackEvent CreateCallback(string msgName, JsonObject? payload = null)

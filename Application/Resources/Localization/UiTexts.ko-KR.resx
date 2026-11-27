@@ -1721,6 +1721,12 @@ OF-1 스테이지가 개방되지 않은 경우에는 선택하지 마세요.</v
     <value>관리자 권한으로 실행 시 부팅 시 자동 실행이 지원되지 않습니다. MAA를 관리자 권한으로 장시간 실행하는 것은 권장하지 않습니다.
 필요할 경우 제어판 > Windows 도구 > 작업 스케줄러에서 커스텀 작업을 생성하세요. 트리거를 설정할 때 ｢가장 높은 권한으로 실행｣을 반드시 선택하세요.</value>
   </data>
+  <data name="PlatformCapability.Notification.SendFailed" xml:space="preserve">
+    <value>외부 알림 전송 실패</value>
+  </data>
+  <data name="PlatformCapability.Notification.SendFailedDetail" xml:space="preserve">
+    <value>{0} 채널 전송에 실패했습니다. ｢설정 → 알림 → 외부 알림｣에서 채널 설정을 확인하세요.</value>
+  </data>
   <data name="PlatformCapability.Notification.Unavailable" xml:space="preserve">
     <value>Toast 알림을 사용할 수 없습니다, {0}</value>
   </data>

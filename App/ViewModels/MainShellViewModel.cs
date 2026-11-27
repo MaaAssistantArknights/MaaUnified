@@ -2832,6 +2832,12 @@ public sealed class MainShellViewModel : ObservableObject
         NavigateToSettingsSection("Connect");
     }
 
+    /// <summary>Opens the settings page on the merged notification section.</summary>
+    public void OpenNotificationSettings()
+    {
+        NavigateToSettingsSection("Notification");
+    }
+
     private void OnSettingsResourceVersionUpdated(object? sender, EventArgs e)
     {
         Dispatcher.UIThread.Post(() =>

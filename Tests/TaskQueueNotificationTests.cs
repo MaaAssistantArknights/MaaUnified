@@ -185,6 +185,87 @@ public sealed class TaskQueueNotificationTests
     }
 
     [Fact]
+    public async Task RepeatedExternalNotificationFailure_ShowsOneInAppWarningPerRun()
+    {
+        // 每个任务链错误都会重新投递一次外部通知；同一个失败（例如 Bark 未填发送密钥）
+        // 只应提示一次非模态的轻提示，否则一次运行会连弹多个同样的提示。
+        // 两次失败的诊断文本不同（真实链路里会带上一次性细节），去重必须只按范围与渠道判断，
+        // 否则同一个渠道每次失败都会再提示一遍。
+        var attempt = 0;
+        var notificationProvider = new ScriptedNotificationProviderFeatureService
+        {
+            SendHandler = _ => Interlocked.Increment(ref attempt) == 1
+                ? UiOperationResult.Fail(
+                    UiErrorCode.NotificationProviderInvalidParameters,
+                    "Bark requires `sendKey`.")
+                : UiOperationResult.Fail(
+                    UiErrorCode.NotificationProviderNetworkFailure,
+                    "Bark request failed with status 400."),
+        };
+        await using var fixture = await NotificationFixture.CreateAsync(
+            useNotify: false,
+            notificationProviderFeatureService: notificationProvider);
+        if (fixture.Config.TryGetCurrentProfile(out var profile))
+        {
+            profile.Values[ConfigurationKeys.ExternalNotificationEnabled] = JsonValue.Create("Bark");
+            profile.Values[ConfigurationKeys.ExternalNotificationSendWhenError] = JsonValue.Create(true);
+            profile.Values[ConfigurationKeys.ExternalNotificationBarkSendKey] = JsonValue.Create("bark-key");
+            profile.Values[ConfigurationKeys.ExternalNotificationBarkServer] = JsonValue.Create("https://api.day.app");
+        }
+
+        var raised = new List<DialogErrorRaisedEvent>();
+        fixture.Runtime.DialogFeatureService.ErrorRaised += (_, e) =>
+        {
+            lock (raised)
+            {
+                raised.Add(e);
+            }
+        };
+        await fixture.ViewModel.InitializeAsync();
+
+        foreach (var chain in new[] { "Fight", "Recruit" })
+        {
+            await NotificationFixture.InvokeCallbackAsync(
+                fixture.ViewModel,
+                new CoreCallbackEvent(
+                    0,
+                    "TaskChainError",
+                    new JsonObject
+                    {
+                        ["run_id"] = "repeat-failure-run",
+                        ["task_chain"] = chain,
+                    }.ToJsonString(),
+                    DateTimeOffset.UtcNow));
+        }
+
+        await WaitForExternalNotificationCountAsync(notificationProvider, 2);
+        Assert.True(await WaitForConditionAsync(
+            () => fixture.NotificationCapability.Notifications.Any(
+                n => n.InAppSeverity == InAppNotificationSeverity.Warning)));
+        // The delivery runs on a background pump; give the second failure handler time to run.
+        await Task.Delay(200);
+
+        List<DialogErrorRaisedEvent> failures;
+        lock (raised)
+        {
+            failures = raised
+                .Where(e => string.Equals(e.Context, "TaskQueue.Notification", StringComparison.Ordinal))
+                .ToList();
+        }
+
+        // A failed automatic delivery must not open the modal error dialog: queued dialogs
+        // blocked the run behind the user instead of mirroring the WPF toast.
+        Assert.Empty(failures);
+        var warnings = fixture.NotificationCapability.Notifications
+            .Where(n => n.InAppSeverity == InAppNotificationSeverity.Warning)
+            .ToList();
+        var warning = Assert.Single(warnings);
+        Assert.False(warning.UseSystemNotification);
+        Assert.Equal("External notification failed", warning.Title);
+        Assert.Contains("Bark", warning.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task AllTasksCompleted_ExternalNotification_UsesWpfCompletionBody()
     {
         var notificationProvider = new ScriptedNotificationProviderFeatureService();
@@ -769,6 +850,24 @@ public sealed class TaskQueueNotificationTests
             notification => notification.Title.Contains("Interactive Exhibition", StringComparison.OrdinalIgnoreCase));
     }
 
+    private static async Task<bool> WaitForConditionAsync(
+        Func<bool> condition,
+        int timeoutMs = 2000)
+    {
+        var deadline = Environment.TickCount64 + timeoutMs;
+        while (Environment.TickCount64 < deadline)
+        {
+            if (condition())
+            {
+                return true;
+            }
+
+            await Task.Delay(50);
+        }
+
+        return condition();
+    }
+
     private static async Task WaitForNotificationCountAsync(
         NotificationTrackingPlatformCapabilityService service,
         int expectedCount,
@@ -829,6 +928,9 @@ public sealed class TaskQueueNotificationTests
     {
         public List<NotificationProviderTestRequest> SendCalls { get; } = [];
 
+        /// <summary>Gets or sets the send result factory; defaults to success.</summary>
+        public Func<NotificationProviderTestRequest, UiOperationResult>? SendHandler { get; set; }
+
         public Task<string[]> GetAvailableProvidersAsync(CancellationToken cancellationToken = default)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -860,7 +962,7 @@ public sealed class TaskQueueNotificationTests
         {
             cancellationToken.ThrowIfCancellationRequested();
             SendCalls.Add(request);
-            return Task.FromResult(UiOperationResult.Ok("sent"));
+            return Task.FromResult(SendHandler?.Invoke(request) ?? UiOperationResult.Ok("sent"));
         }
     }
 

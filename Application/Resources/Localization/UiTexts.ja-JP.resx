@@ -1721,6 +1721,12 @@ MAA を複数開くには、新しい MAA を他のフォルダにコピーし�
     <value>管理者権限での起動は、起動時の自動実行をサポートしていません。MAAを長時間管理者権限で実行することはお勧めしません。
 必要な場合は、「コントロールパネル > Windowsツール > タスクスケジューラ」に移動してカスタムタスクを作成してください。トリガーを設定する際に、「最も高い特権で実行」を必ず選択してください。</value>
   </data>
+  <data name="PlatformCapability.Notification.SendFailed" xml:space="preserve">
+    <value>外部通知の送信に失敗しました</value>
+  </data>
+  <data name="PlatformCapability.Notification.SendFailedDetail" xml:space="preserve">
+    <value>{0} チャンネルの送信に失敗しました。｢設定 → 通知 → 外部通知｣ でチャンネルの設定を確認してください。</value>
+  </data>
   <data name="PlatformCapability.Notification.Unavailable" xml:space="preserve">
     <value>Toast 通知は使用できません、 {0}</value>
   </data>

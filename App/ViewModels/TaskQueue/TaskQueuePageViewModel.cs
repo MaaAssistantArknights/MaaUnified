@@ -757,6 +757,9 @@ public sealed class TaskQueuePageViewModel : PageViewModelBase
     private INotificationDispatchService NotificationDispatch =>
         Runtime.NotificationDispatchService ?? _fallbackNotificationDispatch!;
 
+    private NotificationFailureFeedbackService NotificationFailureFeedback =>
+        Runtime.NotificationFailureFeedbackService;
+
     public TaskRuntimeStatusSnapshot? LastRuntimeStatus
     {
         get => _lastRuntimeStatus;
@@ -6699,6 +6702,8 @@ public sealed class TaskQueuePageViewModel : PageViewModelBase
         LogCards.Clear();
         OverlayLogs.Clear();
         NotificationDispatch.ClearHistory();
+        NotificationFailureFeedback.ClearDedupe();
+
         DownloadLogEntry = new TaskQueueLogEntryViewModel(string.Empty, string.Empty, "INFO");
         LastRuntimeStatus = null;
     }
@@ -8235,18 +8240,8 @@ public sealed class TaskQueuePageViewModel : PageViewModelBase
 
     private async Task HandleExternalNotificationFailureAsync(string scope, string message, Exception? exception)
     {
-        if (exception is null)
-        {
-            await RecordErrorAsync(scope, message);
-        }
-        else
-        {
-            await RecordErrorAsync(scope, message, exception);
-        }
-
-        await Runtime.DialogFeatureService.ReportErrorAsync(
-            scope,
-            UiOperationResult.Fail(UiErrorCode.NotificationProviderFailed, message));
+        // WPF 只弹轻提示且运行继续；这里同样只做非模态提示，模态错误框会堵住任务队列。
+        await NotificationFailureFeedback.ReportAsync(scope, message, exception);
     }
 
     /// <summary>

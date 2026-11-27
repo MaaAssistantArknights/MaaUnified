@@ -3675,9 +3675,15 @@ public partial class MainWindow : Window
         Func<CancellationToken, Task<UiOperationResult>>? openIssueReportAsync = VM is null
             ? null
             : VM.SettingsPage.OpenIssueReportEntryForErrorDialogAsync;
-        Func<CancellationToken, Task<UiOperationResult>>? openSettingsAsync = isConnectFailed && VM is not null
-            ? OpenConnectionSettingsForDialogAsync
-            : null;
+        // 外部通知失败几乎都是渠道参数问题（如 Bark 缺少 sendKey），直接给出跳转到通知设置的入口。
+        var isNotificationProviderFailure = dialogError.Result.Error?.Code is
+            UiErrorCode.NotificationProviderFailed or UiErrorCode.NotificationProviderInvalidParameters;
+        Func<CancellationToken, Task<UiOperationResult>>? openSettingsAsync =
+            isConnectFailed && VM is not null
+                ? OpenConnectionSettingsForDialogAsync
+                : isNotificationProviderFailure && VM is not null
+                    ? OpenNotificationSettingsForDialogAsync
+                    : null;
         await _dialogService.ShowErrorAsync(
             request,
             "MainWindow.DialogFeature.ErrorPopup",
@@ -3695,6 +3701,17 @@ public partial class MainWindow : Window
 
         VM.OpenConnectionSettings();
         return Task.FromResult(UiOperationResult.Ok("Connection settings opened."));
+    }
+
+    private Task<UiOperationResult> OpenNotificationSettingsForDialogAsync(CancellationToken cancellationToken = default)
+    {
+        if (VM is null)
+        {
+            return Task.FromResult(UiOperationResult.Fail(UiErrorCode.UiOperationFailed, "Main window is not ready."));
+        }
+
+        VM.OpenNotificationSettings();
+        return Task.FromResult(UiOperationResult.Ok("Notification settings opened."));
     }
 
     private string Localize(UiOperationResult result)

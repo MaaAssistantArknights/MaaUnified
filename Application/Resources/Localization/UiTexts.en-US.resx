@@ -2168,6 +2168,12 @@ If necessary, please go to Control Panel > Windows Tools > Task Scheduler to cre
   <data name="PlatformCapability.Error.TrayUnsupported" xml:space="preserve">
     <value>Tray is unsupported in the current environment</value>
   </data>
+  <data name="PlatformCapability.Notification.SendFailed" xml:space="preserve">
+    <value>External notification failed</value>
+  </data>
+  <data name="PlatformCapability.Notification.SendFailedDetail" xml:space="preserve">
+    <value>The {0} channel failed. Check the channel parameters in Settings → Notifications → External notifications.</value>
+  </data>
   <data name="PlatformCapability.Notification.Unavailable" xml:space="preserve">
     <value>Toast notifications are unavailable: {0}</value>
   </data>

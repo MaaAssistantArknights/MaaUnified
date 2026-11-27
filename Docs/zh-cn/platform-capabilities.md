@@ -7,7 +7,7 @@ MAAUnified 在 Windows、macOS、Linux 上使用同一套界面，但部分能�
 | 能力 | Windows | macOS | Linux | 降级方式 |
 | --- | --- | --- | --- | --- |
 | 托盘 | 原生通知区域图标 | Avalonia 托盘或窗口内菜单；AppKit `NSStatusItem` 可显式启用验证 | Avalonia 托盘能力可用时启用 | Avalonia 托盘或窗口内菜单 |
-| 通知 | 桌面通知，失败时回退 | 桌面通知，失败时回退 | 桌面通知，失败时回退 | 应用内通知或命令式通知回退 |
+| 通知 | 桌面通知，失败时回退 | `UNUserNotificationCenter`，被拒绝时回退到 `NSUserNotificationCenter`；需以 `.app` 包运行 | 桌面通知，失败时回退 | 应用内通知或命令式通知回退 |
 | 全局热键 | SharpHook 原生热键，失败时回退 | Carbon `RegisterEventHotKey`，失败时回退 | Wayland 优先 xdg-desktop-portal，其他场景可用 SharpHook | 窗口内热键 |
 | 自启动 | HKCU Run 注册表项 | LaunchAgents plist | XDG autostart desktop 文件 | 失败时提示，不阻塞启动 |
 | Overlay | Win32 窗口附着 | CoreGraphics 目标发现，附着降级为预览与日志 | X11 目标发现，附着失败时预览与日志 | preview-and-log |
@@ -28,7 +28,18 @@ Mirror酱目前仅作为资源更新源使用。选择 Mirror酱检查软件更�
 
 Windows 优先使用原生通知区域图标。macOS 默认使用 Avalonia 托盘能力或窗口内菜单；AppKit `NSStatusItem` 状态栏项作为显式启用的验证路径保留，启用后失败会先尝试 Avalonia 托盘能力，再降级到窗口内菜单。Linux 在 Avalonia 托盘能力可用时启用系统托盘；不可用时，托盘菜单会降级到窗口内菜单。托盘菜单仍应提供开始、停止、显示窗口、隐藏托盘、切换 Overlay、重启和退出等命令。
 
-通知优先使用系统桌面通知。macOS 托盘 `ShowAsync` 不发送 AppKit 气泡通知，仍通过通知服务 fallback 记录结果。若系统通知不可用、权限不足或发送失败，程序会回退到应用内通知或命令式通知服务。测试时应关注 `debug/avalonia-platform-events.log` 中的 provider、operationId、usedFallback 和 errorCode。
+通知优先使用系统桌面通知。若系统通知不可用、权限不足或发送失败，程序会回退到应用内通知或命令式通知服务。测试时应关注 `debug/avalonia-platform-events.log` 中的 provider、operationId、usedFallback 和 errorCode。
+
+外部通知（Bark、SMTP、Webhook 等渠道）的发送失败与系统通知失败分开处理：自动发送失败只记诊断日志并在窗口内弹一条非模态轻提示，引导用户到 ｢设置 → 通知 → 外部通知｣ 检查渠道参数，运行本身继续；只有用户在设置页手动校验或发送测试时才会在页内显示错误。同一个渠道在一次运行里只提示一次，修改外部通知相关设置或重新开始任务后重新计数。
+
+macOS 走两级后端，日志中的 provider 会标明实际生效的一级：
+
+- `user-notification-center`：`UNUserNotificationCenter`。首次发送时向系统申请授权，授权状态反映到设置页与 `GetAvailability()`。系统要求发送方是受信任的通知客户端，目前只有 Developer ID 等正式签名能满足；未签名、ad-hoc 签名会被以 `UNErrorDomain error 1`（Notifications are not allowed）拒绝，且不弹授权框。
+- `ns-user-notification-center`：`NSUserNotificationCenter`。该 API 自 macOS 11 起废弃，但系统仍把它当作合法的通知客户端注册，因此**未签名与 ad-hoc 签名的包也能显示横幅**。它没有授权接口与投递回调，代码用「通知是否进入已投递列表」判定是否被接受。
+
+两级都要求**必须在 `.app` 包内运行**：`UNUserNotificationCenter` 以主 bundle 标识识别发送方，裸可执行文件（如 `publish/bin/MAAUnified`）没有 bundle 标识，`+[currentNotificationCenter]` 会抛 Objective-C 异常且无法被托管代码捕获，因此代码在触碰框架前先检查 bundle 标识并回退。
+
+注意 `NSUserNotificationCenter` 属于已废弃 API，Apple 可能在未来的 macOS 中移除；届时 ad-hoc 包将只能依赖命令式通知或应用内通知，正式发布包应使用 Developer ID 签名与公证。重新签名会使已有的授权记录失效，需要在系统设置中重新允许；用户拒绝授权后，下一次发送会自动重新申请，无需重启。
 
 ## 热键
 

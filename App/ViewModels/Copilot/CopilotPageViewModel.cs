@@ -1748,9 +1748,8 @@ public sealed partial class CopilotPageViewModel : PageViewModelBase
     private async Task HandleCopilotExternalNotificationFailureAsync(string scope, string message, Exception? exception)
     {
         Runtime.LogService.Warn(exception is null ? message : $"{message} {exception.Message}");
-        await Runtime.DialogFeatureService.ReportErrorAsync(
-            scope,
-            UiOperationResult.Fail(UiErrorCode.NotificationProviderFailed, message));
+        // WPF 只弹轻提示且运行继续；模态错误框会堵住正在运行的 Copilot 任务。
+        await Runtime.NotificationFailureFeedbackService.ReportAsync(scope, message, exception);
     }
 
     /// <summary>

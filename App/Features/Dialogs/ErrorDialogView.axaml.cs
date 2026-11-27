@@ -26,6 +26,7 @@ public partial class ErrorDialogView : Window, IDialogChromeAware
     private bool _issueOpened;
     private bool _settingsOpened;
     private bool _simpleConnectFailureMode;
+    private bool _notificationSettingsShortcutAvailable;
     private string _language = "en-us";
     private string _formattedText = string.Empty;
     private ErrorDialogRequest? _request;
@@ -82,8 +83,15 @@ public partial class ErrorDialogView : Window, IDialogChromeAware
         ErrorDetailBox.CaretIndex = 0;
         IssueReportButton.IsVisible = !_simpleConnectFailureMode && _openIssueReportAsync is not null;
         IssueReportButton.IsEnabled = !_simpleConnectFailureMode && _openIssueReportAsync is not null;
-        OpenSettingsButton.IsVisible = _simpleConnectFailureMode && _openSettingsAsync is not null;
-        OpenSettingsButton.IsEnabled = _simpleConnectFailureMode && _openSettingsAsync is not null;
+        // 外部通知失败时窗口保持完整错误详情，但额外提供跳转到通知设置的入口。
+        _notificationSettingsShortcutAvailable =
+            !_simpleConnectFailureMode
+            && _openSettingsAsync is not null
+            && request.Result.Error?.Code is
+                UiErrorCode.NotificationProviderFailed or UiErrorCode.NotificationProviderInvalidParameters;
+        OpenSettingsButton.IsVisible = (_simpleConnectFailureMode || _notificationSettingsShortcutAvailable)
+                                      && _openSettingsAsync is not null;
+        OpenSettingsButton.IsEnabled = OpenSettingsButton.IsVisible;
         CancelButton.IsVisible = !_simpleConnectFailureMode;
     }
 
@@ -251,8 +259,8 @@ public partial class ErrorDialogView : Window, IDialogChromeAware
         DetailHost.IsVisible = true;
         IssueReportButton.IsVisible = _openIssueReportAsync is not null;
         IssueReportButton.IsEnabled = _openIssueReportAsync is not null;
-        OpenSettingsButton.IsVisible = false;
-        OpenSettingsButton.IsEnabled = false;
+        OpenSettingsButton.IsVisible = _notificationSettingsShortcutAvailable && _openSettingsAsync is not null;
+        OpenSettingsButton.IsEnabled = OpenSettingsButton.IsVisible;
         CancelButton.IsVisible = true;
 
         FriendlyMessageText.Text = request.Result.Message;

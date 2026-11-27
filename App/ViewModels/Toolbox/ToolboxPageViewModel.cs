@@ -4240,26 +4240,25 @@ public sealed class ToolboxPageViewModel : PageViewModelBase
                     var result = await Runtime.NotificationProviderFeatureService.SendTestAsync(request);
                     if (!result.Success)
                     {
+                        var message = $"External notification via {request.Provider} failed: {result.Message}";
                         Runtime.LogService.Warn($"Failed to dispatch Toolbox external notification via {request.Provider}: {result.Message}");
                         // WPF parity (frozen 23ddd271 ExternalNotificationService.SendAsync):
-                        // failed automatic sends surface a toast; mirror the main queue's
-                        // error-dialog feedback instead of leaving only a log line.
-                        await Runtime.DialogFeatureService.ReportErrorAsync(
+                        // failed automatic sends show a plain toast and the run keeps going. Keep
+                        // the same non-modal feedback here instead of an error dialog.
+                        await Runtime.NotificationFailureFeedbackService.ReportAsync(
                             "Toolbox.Notification.Error",
-                            UiOperationResult.Fail(
-                                result.Error?.Code ?? UiErrorCode.NotificationProviderFailed,
-                                $"External notification via {request.Provider} failed: {result.Message}",
-                                result.Error?.Details));
+                            message,
+                            errorCode: result.Error?.Code ?? UiErrorCode.NotificationProviderFailed,
+                            details: result.Error?.Details);
                     }
                 }
                 catch (Exception ex)
                 {
                     Runtime.LogService.Warn($"Failed to dispatch Toolbox external notification via {request.Provider}: {ex.Message}");
-                    await Runtime.DialogFeatureService.ReportErrorAsync(
+                    await Runtime.NotificationFailureFeedbackService.ReportAsync(
                         "Toolbox.Notification.Error",
-                        UiOperationResult.Fail(
-                            UiErrorCode.NotificationProviderFailed,
-                            $"External notification via {request.Provider} failed."));
+                        $"External notification via {request.Provider} failed.",
+                        ex);
                 }
             }
         });

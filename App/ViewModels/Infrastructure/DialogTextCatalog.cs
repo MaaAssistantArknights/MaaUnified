@@ -354,6 +354,14 @@ public static class DialogTextCatalog
                     "请检查当前平台能力状态后重试；如仍失败，可复制错误详情并通过 IssueReport 上报。",
                     "Check the platform capability state and try again. If it still fails, copy the error details and submit an IssueReport."),
 
+            // 外部通知失败基本都是渠道参数没填全（如 Bark 缺少 sendKey）或密钥在当前系统上不可用，
+            // 指向设置页比引导用户上报 Issue 更有用。
+            UiErrorCode.NotificationProviderFailed or UiErrorCode.NotificationProviderInvalidParameters
+                => Select(
+                    language,
+                    "请到 ｢设置 → 通知 → 外部通知｣ 检查当前渠道的参数是否填写完整（如 Bark 的发送密钥、ServerChan 的 SendKey），确认后可用 ｢发送测试｣ 验证；从 Windows 版迁移过来的加密凭据无法在其他系统解密，需要在当前系统重新填写。",
+                    "Open Settings → Notification → External notification and check that the selected channel has every required parameter (for example the Bark send key or the ServerChan SendKey), then use ｢Send test｣ to verify. Credentials encrypted by the Windows build cannot be decrypted on other systems and must be entered again here."),
+
             _ => Select(
                 language,
                 "可以先检查当前输入或配置，修正后重试；如仍失败，可复制错误详情并通过 IssueReport 上报。",

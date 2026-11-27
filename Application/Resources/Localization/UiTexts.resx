@@ -2168,6 +2168,12 @@
   <data name="PlatformCapability.Error.TrayUnsupported" xml:space="preserve">
     <value>当前环境不支持托盘</value>
   </data>
+  <data name="PlatformCapability.Notification.SendFailed" xml:space="preserve">
+    <value>外部通知发送失败</value>
+  </data>
+  <data name="PlatformCapability.Notification.SendFailedDetail" xml:space="preserve">
+    <value>{0} 通道发送失败，请到 ｢设置 → 通知 → 外部通知｣ 检查渠道参数。</value>
+  </data>
   <data name="PlatformCapability.Notification.Unavailable" xml:space="preserve">
     <value>Toast 通知不可用：{0}</value>
   </data>

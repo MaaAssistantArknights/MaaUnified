@@ -18,6 +18,8 @@ namespace MAAUnified.Application.Services;
 public sealed class MAAUnifiedRuntime : IAsyncDisposable
 {
     private IUiLanguageCoordinator? _uiLanguageCoordinator;
+    private readonly object _notificationFailureFeedbackGate = new();
+    private NotificationFailureFeedbackService? _notificationFailureFeedbackService;
 
     public required IMaaCoreBridge CoreBridge { get; init; }
 
@@ -50,6 +52,35 @@ public sealed class MAAUnifiedRuntime : IAsyncDisposable
     public required IOverlayFeatureService OverlayFeatureService { get; init; }
 
     public required INotificationProviderFeatureService NotificationProviderFeatureService { get; init; }
+
+    /// <summary>
+    /// Gets the non-modal feedback used when an automatic external delivery fails. WPF
+    /// (<c>ExternalNotificationService.SendAsync</c>) only toasts the failure, so this path must
+    /// never raise the modal error dialog: a misconfigured channel fails on every task-chain
+    /// error and the queued dialogs would block the run.
+    /// </summary>
+    public NotificationFailureFeedbackService NotificationFailureFeedbackService
+    {
+        get
+        {
+            var service = Volatile.Read(ref _notificationFailureFeedbackService);
+            if (service is not null)
+            {
+                return service;
+            }
+
+            // 投递泵对每个任务链错误各起一个后台任务，失败回调可能并发到达；惰性创建必须加锁，
+            // 否则会得到两个去重集合，同一条失败会提示两次。
+            lock (_notificationFailureFeedbackGate)
+            {
+                return _notificationFailureFeedbackService ??= new NotificationFailureFeedbackService(
+                    ConfigurationService,
+                    PlatformCapabilityService,
+                    DiagnosticsService);
+            }
+        }
+        init => _notificationFailureFeedbackService = value;
+    }
 
     /// <summary>
     /// Gets the shared notification routing entry point. WPF f9c14e0be1 keeps one
@@ -192,6 +223,15 @@ public sealed class MAAUnifiedRuntime : IAsyncDisposable
         await RunExitCleanupAsync(
             "App.Exit.Cleanup.Tray",
             () => Platform.TrayService.ShutdownAsync(CancellationToken.None)).ConfigureAwait(false);
+
+        await RunExitCleanupAsync(
+            "App.Exit.Cleanup.NotificationFeedback",
+            () =>
+            {
+                // 只有真正建过实例时才需要退订；不要为了收尾反过来触发惰性创建。
+                Volatile.Read(ref _notificationFailureFeedbackService)?.Dispose();
+                return Task.CompletedTask;
+            }).ConfigureAwait(false);
 
         await RunExitCleanupAsync(
             "App.Exit.Cleanup.Notification",
@@ -375,29 +415,20 @@ public static class MAAUnifiedRuntimeFactory
             appLifecycleService,
             bridge);
         var dialogFeatureService = new DialogFeatureService(diagnosticsService);
+        var notificationFailureFeedbackService = new NotificationFailureFeedbackService(
+            configService,
+            platformCapabilityService,
+            diagnosticsService);
         var notificationDispatchService = new NotificationDispatchService(
             configService,
             platformCapabilityService,
             notificationProviderFeatureService,
             new NotificationLogHistory(),
             new ExternalNotificationTrigger(),
-            async (scope, message, exception) =>
-            {
-                if (exception is not null)
-                {
-                    await diagnosticsService.RecordErrorAsync(scope, message, exception).ConfigureAwait(false);
-                }
-                else
-                {
-                    await diagnosticsService.RecordEventAsync(scope, message).ConfigureAwait(false);
-                }
-
-                // Preserve the pre-unification feedback: a failed automatic external delivery
-                // surfaces an error dialog instead of leaving a diagnostics line only.
-                await dialogFeatureService.ReportErrorAsync(
-                    scope,
-                    UiOperationResult.Fail(UiErrorCode.NotificationProviderFailed, message)).ConfigureAwait(false);
-            },
+            // WPF parity (ExternalNotificationService.SendAsync): a failed automatic delivery is
+            // recorded in the log and toasted, the run keeps going. Never route this to the modal
+            // error dialog, which would queue one dialog per task-chain error.
+            (scope, message, exception) => notificationFailureFeedbackService.ReportAsync(scope, message, exception),
             async (scope, message, exception) =>
             {
                 await diagnosticsService.RecordErrorAsync(scope, message, exception).ConfigureAwait(false);
@@ -433,6 +464,7 @@ public static class MAAUnifiedRuntimeFactory
             PlatformCapabilityService = platformCapabilityService,
             OverlayFeatureService = overlayFeatureService,
             NotificationProviderFeatureService = notificationProviderFeatureService,
+            NotificationFailureFeedbackService = notificationFailureFeedbackService,
             NotificationDispatchService = notificationDispatchService,
             SettingsFeatureService = settingsFeatureService,
             UiLanguageCoordinator = uiLanguageCoordinator,

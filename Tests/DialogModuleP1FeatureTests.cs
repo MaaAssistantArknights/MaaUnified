@@ -274,6 +274,31 @@ public sealed class DialogModuleP1FeatureTests
     }
 
     [Fact]
+    public void DialogTextCatalog_ExternalNotificationFailure_ShouldPointAtNotificationSettings()
+    {
+        // 外部通知失败基本是渠道参数没填全（如 Bark 缺少 sendKey）：建议应指向设置页，
+        // 而不是套用 ｢可以先检查当前输入或配置…上报 IssueReport｣ 的通用兜底文案。
+        var result = UiOperationResult.Fail(
+            UiErrorCode.NotificationProviderFailed,
+            "External notification via Bark failed: Bark requires `sendKey`.");
+
+        var zhSuggestion = DialogTextCatalog.BuildErrorSuggestion("zh-cn", result);
+        Assert.Contains("外部通知", zhSuggestion, StringComparison.Ordinal);
+        Assert.Contains("Bark", zhSuggestion, StringComparison.Ordinal);
+        Assert.DoesNotContain("IssueReport", zhSuggestion, StringComparison.Ordinal);
+
+        var enSuggestion = DialogTextCatalog.BuildErrorSuggestion("en-us", result);
+        Assert.Contains("External notification", enSuggestion, StringComparison.Ordinal);
+        Assert.DoesNotContain("IssueReport", enSuggestion, StringComparison.Ordinal);
+
+        // 参数校验失败（NotificationProviderInvalidParameters）走同一份建议。
+        var invalidParameters = UiOperationResult.Fail(
+            UiErrorCode.NotificationProviderInvalidParameters,
+            "Bark requires `sendKey`.");
+        Assert.Equal(zhSuggestion, DialogTextCatalog.BuildErrorSuggestion("zh-cn", invalidParameters));
+    }
+
+    [Fact]
     public async Task DialogFeatureService_BeginActionComplete_ShouldWriteTraceEvents()
     {
         await using var fixture = DialogFeatureFixture.Create();
