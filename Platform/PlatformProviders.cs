@@ -1548,6 +1548,7 @@ public sealed class DesktopNotificationService : INotificationService, INotifica
     private readonly BufferedNotificationActivationSource _activationSource = new(PendingActivationLimit);
     private readonly string _appName;
     private INotificationPoster? _nativeAdapter;
+    private string? _nativeAdapterFailureReason;
     private bool _nativeAdapterInitialized;
     private bool _disposed;
 
@@ -1578,12 +1579,19 @@ public sealed class DesktopNotificationService : INotificationService, INotifica
             Provider: "windows-toast",
             HasFallback: true,
             FallbackMode: "in-app")
-        : new PlatformCapabilityStatus(
-            Supported: true,
-            Message: "System notification uses DesktopNotifications backend when available.",
-            Provider: "desktop-notifications",
-            HasFallback: true,
-            FallbackMode: "command-or-in-app");
+        : OperatingSystem.IsMacOS()
+            ? new PlatformCapabilityStatus(
+                Supported: true,
+                Message: "System notification uses the macOS UserNotifications backend and falls back to NSUserNotificationCenter for unsigned builds; both require an application bundle.",
+                Provider: MacUserNotificationCenterPoster.ProviderName,
+                HasFallback: true,
+                FallbackMode: "command-or-in-app")
+            : new PlatformCapabilityStatus(
+                Supported: true,
+                Message: "System notification uses DesktopNotifications backend when available.",
+                Provider: "desktop-notifications",
+                HasFallback: true,
+                FallbackMode: "command-or-in-app");
 
     public static bool TryCreate([NotNullWhen(true)] out DesktopNotificationService? service)
     {
@@ -1601,6 +1609,15 @@ public sealed class DesktopNotificationService : INotificationService, INotifica
             }
 
             service = new DesktopNotificationService(windowsToast);
+            return true;
+        }
+
+        if (OperatingSystem.IsMacOS())
+        {
+            // macOS has no D-Bus, so the DesktopNotifications package used on Linux never
+            // applies here. This service still owns the command/in-app fallback chain, and
+            // reports the real backend status through GetAvailability.
+            service = new DesktopNotificationService();
             return true;
         }
 
@@ -1622,7 +1639,7 @@ public sealed class DesktopNotificationService : INotificationService, INotifica
             {
                 return new NotificationAvailabilityStatus(
                     false,
-                    "Native notification backend is unavailable.",
+                    DescribeMissingNativeAdapter(),
                     NotificationAvailabilityReason.BackendUnavailable);
             }
 
@@ -1660,7 +1677,7 @@ public sealed class DesktopNotificationService : INotificationService, INotifica
             var nativeAdapter = EnsureNativeAdapter();
             if (nativeAdapter is null)
             {
-                return await NotifyFallbackAsync(notification, "Native notification backend is unavailable.", cancellationToken);
+                return await NotifyFallbackAsync(notification, DescribeMissingNativeAdapter(), cancellationToken);
             }
 
             var availability = nativeAdapter.GetAvailability();
@@ -1721,6 +1738,26 @@ public sealed class DesktopNotificationService : INotificationService, INotifica
             PlatformErrorCodes.NotificationFallback);
     }
 
+    /// <summary>
+    /// Explains why no native poster was created, so the platform event log and the settings
+    /// page show an actionable reason instead of a generic "backend unavailable".
+    /// </summary>
+    private string DescribeMissingNativeAdapter()
+    {
+        if (_nativeAdapterFailureReason is { Length: > 0 } reason)
+        {
+            return reason;
+        }
+
+        if (OperatingSystem.IsMacOS())
+        {
+            return "The macOS notification backend requires running from an application bundle with its own bundle identifier; "
+                + "a bare executable cannot post system notifications.";
+        }
+
+        return "Native notification backend is unavailable.";
+    }
+
     public void Dispose()
     {
         lock (_activationGate)
@@ -1776,13 +1813,37 @@ public sealed class DesktopNotificationService : INotificationService, INotifica
 
             if (!_nativeAdapterInitialized)
             {
-                INotificationPoster? nativeAdapter = OperatingSystem.IsWindows()
-                    ? WindowsToastNotificationPoster.TryCreate(out var windowsToast) ? windowsToast : null
-                    : DesktopNotificationAdapter.TryCreate(_appName);
+                INotificationPoster? nativeAdapter;
+                if (OperatingSystem.IsWindows())
+                {
+                    nativeAdapter = WindowsToastNotificationPoster.TryCreate(out var windowsToast) ? windowsToast : null;
+                }
+                else if (OperatingSystem.IsMacOS())
+                {
+                    // UNUserNotificationCenter needs the main bundle identifier, so a bare
+                    // executable keeps the command fallback instead of requesting a backend
+                    // that would crash the process. Unsigned and ad-hoc signed bundles are
+                    // rejected by that framework, so the chain retries with the deprecated
+                    // but permissive NSUserNotificationCenter API.
+                    nativeAdapter = MacNotificationPosterChain.TryCreate(out var macNotifications)
+                        ? macNotifications
+                        : null;
+                }
+                else
+                {
+                    nativeAdapter = DesktopNotificationAdapter.TryCreate(_appName);
+                }
+
                 if (nativeAdapter is not null)
                 {
                     AttachNativeAdapter(nativeAdapter);
+                    _nativeAdapterFailureReason = null;
                 }
+                else if (OperatingSystem.IsMacOS())
+                {
+                    _nativeAdapterFailureReason = MacUserNotificationCenterPoster.DescribeUnavailableReason();
+                }
+
                 _nativeAdapterInitialized = true;
             }
 
