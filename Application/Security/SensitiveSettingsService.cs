@@ -166,6 +166,9 @@ public sealed class SensitiveSettingsService
 
         var nextRevision = metadata.Revision + 1;
         var candidateStoreId = string.IsNullOrWhiteSpace(metadata.StoreId) ? Guid.NewGuid().ToString("D") : metadata.StoreId;
+        // 配置里可能刚出现新的渠道实例（导入或设置页新增），必须先注册动态敏感键再抽取，
+        // 否则 ExternalNotification.Instance.<id>.<param> 会以明文留在 config JSON 里。
+        SensitiveSettingKeyRegistry.RegisterExternalNotificationInstanceKeys(configToPersist);
         var document = SensitiveSettingKeyRegistry.ExtractAndRemove(configToPersist, candidateStoreId, nextRevision);
 
         if (State is SensitiveStorageState.Unavailable or SensitiveStorageState.Corrupt)

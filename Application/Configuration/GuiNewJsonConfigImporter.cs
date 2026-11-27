@@ -2,6 +2,8 @@ using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using MAAUnified.Application.Models;
+using MAAUnified.Application.Security;
+using MAAUnified.Application.Services.Notifications;
 using MAAUnified.Compat.Constants;
 
 namespace MAAUnified.Application.Configuration;
@@ -9,6 +11,9 @@ namespace MAAUnified.Application.Configuration;
 public sealed class GuiNewJsonConfigImporter : IConfigImporter
 {
     private const string FileName = "gui.new.json";
+
+    /// <summary>dev-v2 path of the per-profile external-notification channel array.</summary>
+    private const string ExternalNotificationConfigsGuiPath = "ExternalNotification.Configs";
 
     public string Name => "gui.new.json";
 
@@ -75,7 +80,7 @@ public sealed class GuiNewJsonConfigImporter : IConfigImporter
                         if (string.Equals(valueProp.Name, "Gui", StringComparison.Ordinal)
                             && valueProp.Value.ValueKind == JsonValueKind.Object)
                         {
-                            MergeProfileGuiSection(profile, configProp.Name, valueProp.Value, fillMissingOnly, report);
+                            MergeProfileGuiSection(target, profile, configProp.Name, valueProp.Value, fillMissingOnly, report);
                             continue;
                         }
 
@@ -713,6 +718,7 @@ public sealed class GuiNewJsonConfigImporter : IConfigImporter
     }
 
     private static void MergeProfileGuiSection(
+        UnifiedConfig target,
         UnifiedProfile profile,
         string profileName,
         JsonElement gui,
@@ -721,11 +727,12 @@ public sealed class GuiNewJsonConfigImporter : IConfigImporter
     {
         foreach (var prop in gui.EnumerateObject())
         {
-            MergeProfileGuiValue(profile, profileName, prop.Name, prop.Value, fillMissingOnly, report);
+            MergeProfileGuiValue(target, profile, profileName, prop.Name, prop.Value, fillMissingOnly, report);
         }
     }
 
     private static void MergeProfileGuiValue(
+        UnifiedConfig target,
         UnifiedProfile profile,
         string profileName,
         string path,
@@ -733,6 +740,15 @@ public sealed class GuiNewJsonConfigImporter : IConfigImporter
         bool fillMissingOnly,
         ImportReport report)
     {
+        // dev-v2 f9c14e0be1 把渠道实例收进 Gui.ExternalNotification.Configs 的多态 `$type` 数组。
+        // MAAUnified 的实例数组是全局键，且读取端（ExternalNotificationChannels）优先于扁平键，
+        // 因此必须整体导入而不是按子键拆开，否则同类型多实例与独立凭据会静默丢失。
+        if (string.Equals(path, ExternalNotificationConfigsGuiPath, StringComparison.Ordinal))
+        {
+            MergeExternalNotificationConfigs(target, profile, profileName, value, fillMissingOnly, report);
+            return;
+        }
+
         var legacyKey = LegacyConfigValueMappings.TryMapDevV2ProfileGuiKey(path);
         if (legacyKey is not null)
         {
@@ -751,13 +767,198 @@ public sealed class GuiNewJsonConfigImporter : IConfigImporter
         {
             foreach (var child in value.EnumerateObject())
             {
-                MergeProfileGuiValue(profile, profileName, $"{path}.{child.Name}", child.Value, fillMissingOnly, report);
+                MergeProfileGuiValue(target, profile, profileName, $"{path}.{child.Name}", child.Value, fillMissingOnly, report);
             }
 
             return;
         }
 
         report.Warnings.Add($"Profile `{profileName}` key `Gui.{path}` is not supported by MAAUnified and was skipped.");
+    }
+
+    /// <summary>
+    /// Imports the dev-v2 per-profile <c>Gui.ExternalNotification.Configs</c> channel array.
+    /// MAAUnified keeps the array in the global section (see
+    /// <c>ExternalNotificationChannels.ConfigsKey</c>), so only the current profile's instances can be
+    /// carried over; the other profiles would overwrite the same global array.
+    /// Each element is normalized to MAAUnified's instance shape (a stable <c>Id</c> plus the
+    /// parameters in the sensitive instance keys) so the channels stay editable in the settings page
+    /// and their credentials never land in the plaintext config file.
+    /// </summary>
+    /// <param name="target">Configuration receiving the array.</param>
+    /// <param name="profile">Profile that owns the array; receives the sensitive instance keys.</param>
+    /// <param name="profileName">Profile that owns the array.</param>
+    /// <param name="value">Raw array value.</param>
+    /// <param name="fillMissingOnly">Whether an existing array wins.</param>
+    /// <param name="report">Import report.</param>
+    private static void MergeExternalNotificationConfigs(
+        UnifiedConfig target,
+        UnifiedProfile profile,
+        string profileName,
+        JsonElement value,
+        bool fillMissingOnly,
+        ImportReport report)
+    {
+        if (!string.Equals(profileName, target.CurrentProfile, StringComparison.Ordinal))
+        {
+            report.Warnings.Add(
+                $"Profile `{profileName}` key `Gui.ExternalNotification.Configs` was skipped: MAAUnified stores external notification channels globally, so only the current profile's channels are imported.");
+            return;
+        }
+
+        if (value.ValueKind != JsonValueKind.Array)
+        {
+            report.Warnings.Add(
+                $"Profile `{profileName}` key `Gui.ExternalNotification.Configs` is not an array and was skipped.");
+            return;
+        }
+
+        var instances = new JsonArray();
+        var index = 0;
+        foreach (var element in value.EnumerateArray())
+        {
+            if (element.ValueKind != JsonValueKind.Object)
+            {
+                report.Warnings.Add(
+                    $"Profile `{profileName}` key `Gui.ExternalNotification.Configs[{index}]` is not an object and was skipped.");
+                index++;
+                continue;
+            }
+
+            instances.Add(ConvertExternalNotificationInstance(profile, profileName, index, element, report));
+            index++;
+        }
+
+        if (instances.Count == 0)
+        {
+            report.Warnings.Add(
+                $"Profile `{profileName}` key `Gui.ExternalNotification.Configs` has no usable channel and was skipped.");
+            return;
+        }
+
+        JsonImportMergeHelper.MergeGlobalValue(
+            target,
+            ExternalNotificationChannels.ConfigsKey,
+            instances,
+            fillMissingOnly,
+            report);
+    }
+
+    /// <summary>
+    /// Normalizes one dev-v2 channel element: keeps <c>Id</c> + <c>$type</c> in the array and moves the
+    /// provider parameters into the sensitive instance keys the settings page reads and writes.
+    /// </summary>
+    /// <param name="profile">Profile receiving the sensitive instance keys.</param>
+    /// <param name="profileName">Profile that owns the array.</param>
+    /// <param name="index">Element index, used for diagnostics.</param>
+    /// <param name="element">Raw array element.</param>
+    /// <param name="report">Import report.</param>
+    /// <returns>The array element to import.</returns>
+    private static JsonObject ConvertExternalNotificationInstance(
+        UnifiedProfile profile,
+        string profileName,
+        int index,
+        JsonElement element,
+        ImportReport report)
+    {
+        var displayPath = $"{ExternalNotificationConfigsGuiPath}[{index}]";
+        var rawProvider = element.TryGetProperty("$type", out var typeElement)
+            ? typeElement.GetString()
+            : element.TryGetProperty("Provider", out var providerElement)
+                ? providerElement.GetString()
+                : null;
+
+        var instanceId = element.TryGetProperty("Id", out var idElement)
+                         && idElement.ValueKind == JsonValueKind.String
+                         && !string.IsNullOrWhiteSpace(idElement.GetString())
+            ? idElement.GetString()!
+            : Guid.NewGuid().ToString("N")[..12];
+
+        if (!ExternalNotificationChannels.TryNormalizeProvider(rawProvider, out var provider))
+        {
+            // Unknown provider: keep the element verbatim so nothing is lost, but it stays invisible to
+            // the settings page (which only lists known providers).
+            report.Warnings.Add(
+                $"Profile `{profileName}` key `Gui.{displayPath}` uses unknown provider `{rawProvider}` and was imported verbatim.");
+            var verbatim = new JsonObject();
+            foreach (var property in element.EnumerateObject())
+            {
+                verbatim[property.Name] = JsonImportMergeHelper.ToJsonNode(property.Value);
+            }
+
+            return verbatim;
+        }
+
+        // dev-v2 removed ｢Discord Webhook｣ and folds it into Custom Webhook (same migration the
+        // flat-key reader applies); an imported array element must follow or it becomes unreadable.
+        var isLegacyDiscordWebhook = string.Equals(provider, "DiscordWebhook", StringComparison.OrdinalIgnoreCase);
+        if (isLegacyDiscordWebhook)
+        {
+            provider = "CustomWebhook";
+        }
+
+        var parameterKeys = ExternalNotificationChannels.ProviderParameterKeys(provider);
+        var instance = new JsonObject
+        {
+            ["$type"] = provider,
+            ["Id"] = instanceId,
+        };
+        var wroteLegacyWebhookUrl = false;
+
+        foreach (var property in element.EnumerateObject())
+        {
+            if (string.Equals(property.Name, "$type", StringComparison.Ordinal)
+                || string.Equals(property.Name, "Provider", StringComparison.Ordinal)
+                || string.Equals(property.Name, "Id", StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            var node = JsonImportMergeHelper.ToJsonNode(property.Value);
+            var parameterKey = isLegacyDiscordWebhook
+                ? string.Equals(property.Name, "WebhookUrl", StringComparison.OrdinalIgnoreCase) ? "url" : null
+                : parameterKeys.FirstOrDefault(
+                    key => string.Equals(key, property.Name, StringComparison.OrdinalIgnoreCase));
+            if (parameterKey is null)
+            {
+                instance[property.Name] = node;
+                continue;
+            }
+
+            // WPF encrypts provider credentials with DPAPI (SimpleEncryptionHelper), so a value imported
+            // on another platform is an undecryptable blob: clear it and report it instead of handing
+            // the blob to the provider.
+            var converted = LegacyEncryptedConfigValueConverter.ConvertExternalNotificationInstanceValue(
+                profileName,
+                $"{displayPath}.{property.Name}",
+                node,
+                report);
+            if (converted is JsonValue scalar
+                && scalar.TryGetValue<string>(out var text)
+                && string.IsNullOrWhiteSpace(text))
+            {
+                // Cleared (or empty) credentials are left out so the instance shows up with an empty
+                // field the user can fill in, instead of an empty value that reads as "configured".
+                continue;
+            }
+
+            profile.Values[SensitiveSettingKeyRegistry.BuildExternalNotificationInstanceKey(instanceId, parameterKey)] = converted;
+            wroteLegacyWebhookUrl |= isLegacyDiscordWebhook;
+        }
+
+        if (isLegacyDiscordWebhook && !wroteLegacyWebhookUrl)
+        {
+            report.Warnings.Add(
+                $"Profile `{profileName}` key `Gui.{displayPath}` is a ｢Discord Webhook｣ channel without a usable URL and was imported as an empty Custom Webhook channel.");
+        }
+
+        if (isLegacyDiscordWebhook)
+        {
+            profile.Values[SensitiveSettingKeyRegistry.BuildExternalNotificationInstanceKey(instanceId, "body")] =
+                JsonValue.Create(ExternalNotificationChannels.DefaultCustomWebhookBody);
+        }
+
+        return instance;
     }
 
     private static void WarnOnUnsupportedPostActionFlags(

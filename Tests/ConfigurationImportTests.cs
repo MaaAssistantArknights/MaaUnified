@@ -4,8 +4,10 @@ using System.Text.Json.Nodes;
 using MAAUnified.Application.Configuration;
 using MAAUnified.Application.Models;
 using MAAUnified.Application.Models.TaskParams;
+using MAAUnified.Application.Security;
 using MAAUnified.Application.Services;
 using MAAUnified.Application.Services.Features;
+using MAAUnified.Application.Services.Notifications;
 using MAAUnified.Application.Services.TaskParams;
 using MAAUnified.Platform;
 using LegacyConfigurationKeys = MAAUnified.Compat.Constants.ConfigurationKeys;
@@ -4588,6 +4590,253 @@ public sealed class ConfigurationImportTests
         Assert.Equal(0, parameters["mode"]?.GetValue<int>());
         Assert.Equal("/tmp/infrast.json", parameters["filename"]?.GetValue<string>());
         Assert.Equal(2, parameters["plan_index"]?.GetValue<int>());
+    }
+
+    [Fact]
+    public async Task DevV2ExternalNotificationConfigsArray_ImportsAsGlobalChannelArray()
+    {
+        // dev-v2 f9c14e0be1 把渠道实例收进 Gui.ExternalNotification.Configs；MAAUnified 的实例数组
+        // 是全局键，导入必须整体搬运，否则同类型多实例与独立凭据会被静默丢弃。
+        var root = CreateTempRoot();
+        Directory.CreateDirectory(Path.Combine(root, "config"));
+        await File.WriteAllTextAsync(
+            Path.Combine(root, "config", "gui.new.json"),
+            """
+            {
+              "Current": "Default",
+              "Configurations": {
+                "Default": {
+                  "Gui": {
+                    "ExternalNotification": {
+                      "Delivery": { "Enable": "Bark", "SendWhenComplete": true },
+                      "Configs": [
+                        { "$type": "Bark", "SendKey": "bark-key", "Server": "https://api.day.app" },
+                        { "$type": "Bark", "SendKey": "second-key", "Server": "https://bark.example.com" }
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+            """);
+
+        var service = CreateService(root);
+        var report = await service.ImportLegacyAsync(ImportSource.GuiNewOnly, manualImport: false);
+
+        Assert.True(report.Success);
+        Assert.DoesNotContain(
+            report.Warnings,
+            warning => warning.Contains("Gui.ExternalNotification.Configs", StringComparison.Ordinal));
+
+        var array = Assert.IsType<JsonArray>(
+            service.CurrentConfig.GlobalValues[ExternalNotificationChannels.ConfigsKey]);
+        Assert.Equal(2, array.Count);
+        Assert.All(array, item => Assert.Equal("Bark", item!["$type"]!.GetValue<string>()));
+        // 实例归一化为 MAAUnified 的形状：数组只留 Id + provider，参数进敏感实例键。
+        var instanceIds = array.Select(item => item!["Id"]!.GetValue<string>()).ToArray();
+        Assert.All(instanceIds, id => Assert.False(string.IsNullOrWhiteSpace(id)));
+        Assert.NotEqual(instanceIds[0], instanceIds[1]);
+        var profileValues = service.CurrentConfig.Profiles[service.CurrentConfig.CurrentProfile].Values;
+        Assert.Equal(
+            "bark-key",
+            profileValues[SensitiveSettingKeyRegistry.BuildExternalNotificationInstanceKey(instanceIds[0], "sendKey")]!.GetValue<string>());
+        Assert.Equal(
+            "second-key",
+            profileValues[SensitiveSettingKeyRegistry.BuildExternalNotificationInstanceKey(instanceIds[1], "sendKey")]!.GetValue<string>());
+
+        var channels = ExternalNotificationChannels.ResolveEnabled(service.CurrentConfig);
+        Assert.Equal(2, channels.Count);
+        Assert.All(channels, channel => Assert.Equal("Bark", channel.Provider));
+        Assert.Equal("bark-key", channels[0].Parameters["sendKey"]);
+        Assert.Equal("second-key", channels[1].Parameters["sendKey"]);
+        Assert.Equal("https://bark.example.com", channels[1].Parameters["server"]);
+
+        // 发送密钥必须走敏感存储，不能以明文留在 config/avalonia.json 里。
+        var persisted = await File.ReadAllTextAsync(Path.Combine(root, "config", "avalonia.json"));
+        Assert.DoesNotContain("bark-key", persisted, StringComparison.Ordinal);
+        Assert.DoesNotContain("second-key", persisted, StringComparison.Ordinal);
+
+        // 设置页的多实例编辑器读的是同一个数组，导入的实例必须在那里可见可编辑。
+        Assert.True(ExternalNotificationChannels.TryReadConfiguredInstances(
+            service.CurrentConfig,
+            out var editableInstances));
+        Assert.Equal(2, editableInstances.Count);
+        Assert.Equal("bark-key", editableInstances[0].Parameters["sendKey"]);
+        Assert.Equal("second-key", editableInstances[1].Parameters["sendKey"]);
+    }
+
+    [Fact]
+    public async Task DevV2ExternalNotificationConfigsArray_NonCurrentProfile_IsSkippedWithWarning()
+    {
+        // 数组是全局键，多个档案的实例数组无法共存：只导入当前档案，其余显式告警。
+        var root = CreateTempRoot();
+        Directory.CreateDirectory(Path.Combine(root, "config"));
+        await File.WriteAllTextAsync(
+            Path.Combine(root, "config", "gui.new.json"),
+            """
+            {
+              "Current": "Active",
+              "Configurations": {
+                "Active": {
+                  "Gui": {
+                    "ExternalNotification": {
+                      "Configs": [
+                        { "$type": "Bark", "SendKey": "active-key" }
+                      ]
+                    }
+                  }
+                },
+                "Other": {
+                  "Gui": {
+                    "ExternalNotification": {
+                      "Configs": [
+                        { "$type": "Bark", "SendKey": "other-key" }
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+            """);
+
+        var service = CreateService(root);
+        var report = await service.ImportLegacyAsync(ImportSource.GuiNewOnly, manualImport: false);
+
+        Assert.True(report.Success);
+        Assert.Contains(
+            report.Warnings,
+            warning => warning.Contains("Profile `Other`", StringComparison.Ordinal)
+                       && warning.Contains("Gui.ExternalNotification.Configs", StringComparison.Ordinal));
+
+        var array = Assert.IsType<JsonArray>(
+            service.CurrentConfig.GlobalValues[ExternalNotificationChannels.ConfigsKey]);
+        var instance = Assert.Single(array);
+        Assert.Equal("Bark", instance!["$type"]!.GetValue<string>());
+        var instanceId = instance["Id"]!.GetValue<string>();
+        Assert.Equal(
+            "active-key",
+            service.CurrentConfig.Profiles[service.CurrentConfig.CurrentProfile].Values[
+                SensitiveSettingKeyRegistry.BuildExternalNotificationInstanceKey(instanceId, "sendKey")]!.GetValue<string>());
+        var channel = Assert.Single(ExternalNotificationChannels.ResolveEnabled(service.CurrentConfig));
+        Assert.Equal("active-key", channel.Parameters["sendKey"]);
+        // 凭据只进敏感存储，不进明文 config JSON。
+        var persisted = await File.ReadAllTextAsync(Path.Combine(root, "config", "avalonia.json"));
+        Assert.DoesNotContain("active-key", persisted, StringComparison.Ordinal);
+        Assert.DoesNotContain("other-key", persisted, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task DevV2ExternalNotificationConfigsArray_WindowsDpapiCredential_IsClearedAndReported()
+    {
+        // WPF 用 DPAPI 加密凭据；在其他平台导入时无法解密，必须清空并上报，
+        // 而不是把密文当作密钥交给 provider。
+        var root = CreateTempRoot();
+        Directory.CreateDirectory(Path.Combine(root, "config"));
+        var encrypted = Convert.ToBase64String(BuildDpapiBlob());
+        await File.WriteAllTextAsync(
+            Path.Combine(root, "config", "gui.new.json"),
+            $$"""
+            {
+              "Current": "Default",
+              "Configurations": {
+                "Default": {
+                  "Gui": {
+                    "ExternalNotification": {
+                      "Configs": [
+                        { "$type": "Bark", "SendKey": "{{encrypted}}", "Server": "https://api.day.app" }
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+            """);
+
+        var service = CreateService(root);
+        var report = await service.ImportLegacyAsync(ImportSource.GuiNewOnly, manualImport: false);
+
+        Assert.True(report.Success);
+        var unreadable = Assert.Single(report.UnreadableValues);
+        Assert.Contains("SendKey", unreadable.Key, StringComparison.Ordinal);
+
+        var array = Assert.IsType<JsonArray>(
+            service.CurrentConfig.GlobalValues[ExternalNotificationChannels.ConfigsKey]);
+        var instance = Assert.Single(array);
+        Assert.Equal("Bark", instance!["$type"]!.GetValue<string>());
+        var instanceId = instance["Id"]!.GetValue<string>();
+        var sendKeyNode = service.CurrentConfig.Profiles[service.CurrentConfig.CurrentProfile].Values
+            .GetValueOrDefault(SensitiveSettingKeyRegistry.BuildExternalNotificationInstanceKey(instanceId, "sendKey"));
+        if (OperatingSystem.IsWindows())
+        {
+            // 仅非 Windows 会清空；Windows 上走解密分支，值可能被替换，不断言具体内容。
+            Assert.NotNull(sendKeyNode);
+        }
+        else
+        {
+            // 被清空的凭据不写入实例键，实例仍保留以便用户在设置页重新填写。
+            Assert.Null(sendKeyNode);
+            var arrayObject = Assert.IsType<JsonObject>(instance);
+            Assert.False(arrayObject.ContainsKey("SendKey"));
+        }
+    }
+
+    [Fact]
+    public async Task DevV2ExternalNotificationConfigsArray_LegacyDiscordWebhook_BecomesCustomWebhook()
+    {
+        // dev-v2 删掉了 ｢Discord Webhook｣，把它折叠成 Custom Webhook；数组元素必须同样迁移，
+        // 否则导入的实例在设置页读不出来。
+        var root = CreateTempRoot();
+        Directory.CreateDirectory(Path.Combine(root, "config"));
+        await File.WriteAllTextAsync(
+            Path.Combine(root, "config", "gui.new.json"),
+            """
+            {
+              "Current": "Default",
+              "Configurations": {
+                "Default": {
+                  "Gui": {
+                    "ExternalNotification": {
+                      "Configs": [
+                        { "$type": "Discord Webhook", "WebhookUrl": "https://discord.com/api/webhooks/1/abc" }
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+            """);
+
+        var service = CreateService(root);
+        var report = await service.ImportLegacyAsync(ImportSource.GuiNewOnly, manualImport: false);
+
+        Assert.True(report.Success);
+        var array = Assert.IsType<JsonArray>(
+            service.CurrentConfig.GlobalValues[ExternalNotificationChannels.ConfigsKey]);
+        var instance = Assert.Single(array);
+        Assert.Equal("CustomWebhook", instance!["$type"]!.GetValue<string>());
+
+        var channel = Assert.Single(ExternalNotificationChannels.ResolveEnabled(service.CurrentConfig));
+        Assert.Equal("CustomWebhook", channel.Provider);
+        Assert.Equal("https://discord.com/api/webhooks/1/abc", channel.Parameters["url"]);
+        Assert.Equal(ExternalNotificationChannels.DefaultCustomWebhookBody, channel.Parameters["body"]);
+    }
+
+    /// <summary>Builds a Windows DPAPI blob header so the converter recognizes it on any platform.</summary>
+    /// <returns>Blob bytes.</returns>
+    private static byte[] BuildDpapiBlob()
+    {
+        byte[] providerGuid =
+        [
+            0xd0, 0x8c, 0x9d, 0xdf, 0x01, 0x15, 0xd1, 0x11,
+            0x8c, 0x7a, 0x00, 0xc0, 0x4f, 0xc2, 0x97, 0xeb,
+        ];
+        var blob = new byte[64];
+        blob[0] = 0x01;
+        blob[1] = 0x00;
+        blob[2] = 0x00;
+        blob[3] = 0x00;
+        providerGuid.CopyTo(blob, 4);
+        return blob;
     }
 
     private static UnifiedConfigurationService CreateService(string baseDirectory)

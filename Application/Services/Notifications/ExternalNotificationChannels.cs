@@ -317,6 +317,29 @@ public static class ExternalNotificationChannels
     }
 
     /// <summary>
+    /// 把 WPF 里可能出现的渠道名（含别名与旧 ｢Discord Webhook｣）规范化为 MAAUnified 的 provider 名。
+    /// </summary>
+    /// <param name="rawProvider">原始渠道名。</param>
+    /// <param name="provider">规范化后的 provider 名。</param>
+    /// <returns>是否为已知渠道。</returns>
+    public static bool TryNormalizeProvider(string? rawProvider, out string provider)
+    {
+        provider = string.Empty;
+        if (string.IsNullOrWhiteSpace(rawProvider))
+        {
+            return false;
+        }
+
+        if (!ProviderAliases.TryGetValue(rawProvider.Trim(), out var canonical))
+        {
+            return false;
+        }
+
+        provider = canonical;
+        return true;
+    }
+
+    /// <summary>
     /// 返回某个 provider 支持的全部参数名（用于多实例敏感键注册）。
     /// </summary>
     /// <param name="provider">规范化 provider 名。</param>

@@ -21,6 +21,25 @@ internal static class LegacyEncryptedConfigValueConverter
         return ConvertEncryptedStringValue(profileName, key, value, report, isGlobal: false);
     }
 
+    /// <summary>
+    /// Converts one property of a dev-v2 <c>Gui.ExternalNotification.Configs</c> array element.
+    /// WPF encrypts provider credentials with DPAPI (<c>SimpleEncryptionHelper</c>), so an element
+    /// imported on another platform carries an undecryptable blob instead of a usable key.
+    /// </summary>
+    /// <param name="profileName">Profile that owns the array.</param>
+    /// <param name="instanceKey">Display key, e.g. <c>ExternalNotification.Configs[0].SendKey</c>.</param>
+    /// <param name="value">Raw element property value.</param>
+    /// <param name="report">Import report receiving unreadable-value diagnostics.</param>
+    /// <returns>The value to import; an empty string when an encrypted value was cleared.</returns>
+    public static JsonNode? ConvertExternalNotificationInstanceValue(
+        string profileName,
+        string instanceKey,
+        JsonNode? value,
+        ImportReport report)
+    {
+        return ConvertEncryptedStringValue(profileName, instanceKey, value, report, isGlobal: false);
+    }
+
     public static JsonNode? ConvertGlobalValue(string key, JsonNode? value, ImportReport report)
     {
         if (!SensitiveSettingKeyRegistry.TryGet(key, out var definition)
