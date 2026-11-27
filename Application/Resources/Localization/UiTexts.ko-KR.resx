@@ -304,6 +304,9 @@
   <data name="Copilot.Button.PasteSet" xml:space="preserve">
     <value>작업 세트</value>
   </data>
+  <data name="Copilot.Error.JsonError" xml:space="preserve">
+    <value>Copilot 파일 분석 중 오류가 발생했습니다!</value>
+  </data>
   <data name="Copilot.Error.ListEmptyStageName" xml:space="preserve">
     <value>스테이지 이름이 비어 있는 작업이 있습니다</value>
   </data>

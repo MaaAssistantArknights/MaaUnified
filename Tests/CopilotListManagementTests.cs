@@ -1145,6 +1145,22 @@ public sealed class CopilotListManagementTests
     }
 
     [Fact]
+    public async Task LoadCurrentFromDisplayInputAsync_GarbageInput_ShouldUseLocalizedJsonError()
+    {
+        // 旧 root key ｢CopilotJsonError｣ 在 resx 里不存在，非中文界面会落到中文兜底；
+        // 换成点分 key Copilot.Error.JsonError 后才有五语言文案。
+        await using var fixture = await CopilotFixture.CreateAsync();
+        var vm = fixture.ViewModel;
+        vm.SetLanguage("en-us");
+
+        vm.DisplayFilename = "asdf";
+        await vm.LoadCurrentFromDisplayInputAsync();
+
+        Assert.Contains("Copilot JSON Error!", vm.LastErrorMessage, StringComparison.Ordinal);
+        Assert.DoesNotContain("解析作业文件错误", vm.LastErrorMessage, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task LoadCurrentFromDisplayInputAsync_MultiSlashCopilotCode_ShouldReject_WpfParity()
     {
         // WPF GetCopilotAsync 对齐（冻结 CopilotViewModel.cs:1097-1103）：剥离 maa:// 前缀后

@@ -3,6 +3,7 @@ using System.Text.Json.Nodes;
 using System.Threading.Channels;
 using MAAUnified.App.ViewModels.Copilot;
 using MAAUnified.Application.Configuration;
+using MAAUnified.Application.Models;
 using MAAUnified.Application.Orchestration;
 using MAAUnified.Application.Services;
 using MAAUnified.Application.Services.Features;
@@ -38,6 +39,50 @@ public sealed class CopilotStateFallbackTests
         Assert.Equal(SessionState.Connected, fixture.Runtime.SessionService.CurrentState);
         Assert.Equal("Stopped", fixture.ViewModel.SelectedItem?.Status);
         Assert.Null(fixture.Runtime.SessionService.CurrentRunOwner);
+    }
+
+    [Fact]
+    public async Task StopDuringStartConnect_ShouldNotReportStartFailure()
+    {
+        // 启动还在连接阶段时点停止：在途 Connect 被顶掉，以 superseded 的 ConnectTimeout
+        // 返回。这是预期内的手动停止，不该落成「启动失败」。
+        await using var fixture = await TestFixture.CreateAsync();
+        var connectStarted = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var connectGate = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var viewModel = new CopilotPageViewModel(
+            fixture.Runtime,
+            ensureConnectedAsync: async token =>
+            {
+                connectStarted.TrySetResult(true);
+                try
+                {
+                    await connectGate.Task.WaitAsync(token).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException)
+                {
+                    return UiOperationResult.Fail(nameof(CoreErrorCode.ConnectTimeout), "Connect was superseded by a newer operation.");
+                }
+
+                return UiOperationResult.Ok("connected");
+            });
+
+        var filePath = fixture.CreateCopilotFile();
+        viewModel.FilePath = filePath;
+        await viewModel.ImportFromFileAsync();
+        Assert.Single(viewModel.Items);
+
+        var startTask = viewModel.StartAsync();
+        await connectStarted.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+        await viewModel.StopAsync();
+        connectGate.TrySetResult(true);
+        await startTask.WaitAsync(TimeSpan.FromSeconds(5));
+
+        Assert.Equal(string.Empty, viewModel.LastErrorMessage);
+        Assert.Equal(string.Empty, viewModel.StatusMessage);
+        Assert.Null(fixture.Runtime.SessionService.CurrentRunOwner);
+        // 没有往下派发作业
+        Assert.Equal(0, fixture.Bridge.LastAppendedTaskId);
     }
 
     private sealed class TestFixture : IAsyncDisposable

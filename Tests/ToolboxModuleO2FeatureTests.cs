@@ -754,6 +754,90 @@ public sealed class ToolboxModuleO2FeatureTests
     }
 
     [Fact]
+    public async Task StopActiveToolAsync_WhenStoppedDuringConnect_ShouldNotReportSupersededConnectAsError()
+    {
+        await using var fixture = await ToolboxTestFixture.CreateAsync();
+        var dialogErrors = new List<DialogErrorRaisedEvent>();
+        fixture.Runtime.DialogFeatureService.ErrorRaised += (_, e) => dialogErrors.Add(e);
+
+        // 卡住连接，模拟「已点开始识别、还在连接中」
+        fixture.Bridge.ConnectStarted = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        fixture.Bridge.ConnectGate = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        var vm = new ToolboxPageViewModel(fixture.Runtime, fixture.ConnectionState);
+        await vm.InitializeAsync();
+
+        var startTask = vm.StartOperBoxAsync();
+        await fixture.Bridge.ConnectStarted.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.True(vm.IsOperBoxExecuting);
+
+        // 连接阶段点「停止执行」：在途 Connect 被顶掉，返回 superseded 的 ConnectTimeout
+        await vm.StopActiveToolAsync();
+        fixture.Bridge.ConnectGate.SetResult(true);
+        await startTask.WaitAsync(TimeSpan.FromSeconds(5));
+
+        Assert.Empty(dialogErrors);
+        Assert.Equal(ToolboxExecutionState.Failed, vm.ExecutionState);
+        Assert.Equal(UiErrorCode.ToolboxExecutionCancelled, vm.LastExecutionErrorCode);
+        Assert.Equal(vm.Texts["Toolbox.Status.ManuallyStopped"], vm.OperBoxInfo);
+        Assert.Null(fixture.Runtime.SessionService.CurrentRunOwner);
+
+        // 只留一条「已停止」历史，不混入连接失败记录
+        var record = Assert.Single(vm.ExecutionHistory);
+        Assert.False(record.Success);
+        Assert.Equal(UiErrorCode.ToolboxExecutionCancelled, record.ErrorCode);
+    }
+
+    [Fact]
+    public async Task StartOperBoxAsync_WhenConnectFailsWithoutAStop_ShouldStillReportConnectError()
+    {
+        // 回归护栏：真实连接失败仍必须按失败上报，不能被「停止抑制」吃掉
+        await using var fixture = await ToolboxTestFixture.CreateAsync();
+        var dialogErrors = new List<DialogErrorRaisedEvent>();
+        fixture.Runtime.DialogFeatureService.ErrorRaised += (_, e) => dialogErrors.Add(e);
+        fixture.Bridge.ForceConnectFailure = true;
+        fixture.Bridge.ConnectFailureCode = CoreErrorCode.ConnectFailed;
+        fixture.Bridge.ConnectFailureMessage = "Connection command failed to exec";
+
+        var vm = new ToolboxPageViewModel(fixture.Runtime, fixture.ConnectionState);
+        await vm.InitializeAsync();
+        await vm.StartOperBoxAsync();
+
+        var raised = Assert.Single(dialogErrors);
+        Assert.Equal("Toolbox.OperBox", raised.Context);
+        Assert.NotEqual(UiErrorCode.ToolboxExecutionCancelled, vm.LastExecutionErrorCode);
+        Assert.Equal(ToolboxExecutionState.Failed, vm.ExecutionState);
+    }
+
+    [Fact]
+    public async Task StopActiveToolAsync_WhenStoppedDuringConnect_ForMiniGame_ShouldAlsoSuppressErrorDialog()
+    {
+        // MiniGame / PixelPaint / Gacha 走 transitionBeforeConnect=false：
+        // 连接阶段 _activeTool 还没有值，停止也得能收尾且不弹框。
+        await using var fixture = await ToolboxTestFixture.CreateAsync();
+        var dialogErrors = new List<DialogErrorRaisedEvent>();
+        fixture.Runtime.DialogFeatureService.ErrorRaised += (_, e) => dialogErrors.Add(e);
+
+        fixture.Bridge.ConnectStarted = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        fixture.Bridge.ConnectGate = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        var vm = new ToolboxPageViewModel(fixture.Runtime, fixture.ConnectionState);
+        await vm.InitializeAsync();
+
+        var startTask = vm.StartMiniGameAsync();
+        await fixture.Bridge.ConnectStarted.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+        await vm.StopActiveToolAsync();
+        fixture.Bridge.ConnectGate.SetResult(true);
+        await startTask.WaitAsync(TimeSpan.FromSeconds(5));
+
+        Assert.Empty(dialogErrors);
+        Assert.Equal(UiErrorCode.ToolboxExecutionCancelled, vm.LastExecutionErrorCode);
+        Assert.Equal(vm.Texts["Toolbox.Status.ManuallyStopped"], vm.MiniGameTip);
+        Assert.Null(fixture.Runtime.SessionService.CurrentRunOwner);
+    }
+
+    [Fact]
     public async Task InitializeAsync_ShouldLoadMiniGameEntriesFromStageActivityOverride()
     {
         await using var fixture = await ToolboxTestFixture.CreateAsync();

@@ -213,7 +213,7 @@ public sealed class OverlayParityTests
     }
 
     [Fact]
-    public async Task TaskQueuePage_AppendSystemLog_ShouldMirrorAllOverlayLogs()
+    public async Task TaskQueuePage_AppendSystemLog_ShouldMirrorOverlayLogsAndCapLogCards()
     {
         await using var fixture = await OverlayFixture.CreateAsync();
         var vm = fixture.Shell.TaskQueuePage;
@@ -223,16 +223,19 @@ public sealed class OverlayParityTests
             vm.AppendSystemLog($"entry-{index}");
         }
 
-        Assert.Equal(205, vm.OverlayLogs.Count);
-        Assert.Contains("entry-0", vm.OverlayLogs[0].Content, StringComparison.Ordinal);
+        // The overlay keeps the newest MaxOverlayLogs (200) entries.
+        Assert.Equal(200, vm.OverlayLogs.Count);
+        Assert.Contains("entry-5", vm.OverlayLogs[0].Content, StringComparison.Ordinal);
         Assert.Contains("entry-204", vm.OverlayLogs[^1].Content, StringComparison.Ordinal);
-        var card = Assert.Single(vm.LogCards);
-        Assert.Equal(205, card.Items.Count);
-        Assert.Contains("entry-204", card.Items[^1].Content, StringComparison.Ordinal);
+
+        // One card per entry: cards are capped by MaxLogCards (180) and only the newest survive.
+        Assert.Equal(180, vm.LogCards.Count);
+        Assert.Contains("entry-25", vm.LogCards[0].PrimaryContent, StringComparison.Ordinal);
+        Assert.Contains("entry-204", vm.LogCards[^1].PrimaryContent, StringComparison.Ordinal);
     }
 
     [Fact]
-    public async Task TaskQueuePage_AppendSystemLog_ShouldMergeOrdinaryEntriesIntoCurrentCard()
+    public async Task TaskQueuePage_AppendSystemLog_ShouldUseSeparateLogCards()
     {
         await using var fixture = await OverlayFixture.CreateAsync();
         var vm = fixture.Shell.TaskQueuePage;
@@ -240,10 +243,10 @@ public sealed class OverlayParityTests
         vm.AppendSystemLog("first adb retry");
         vm.AppendSystemLog("second adb retry");
 
-        var card = Assert.Single(vm.LogCards);
-        Assert.Equal(2, card.Items.Count);
-        Assert.Equal("first adb retry", card.Items[0].Content);
-        Assert.Equal("second adb retry", card.PrimaryContent);
+        var cards = vm.LogCards;
+        Assert.Equal(2, cards.Count);
+        Assert.Equal("first adb retry", Assert.Single(cards[0].Items).Content);
+        Assert.Equal("second adb retry", Assert.Single(cards[1].Items).Content);
     }
 
     [Fact]

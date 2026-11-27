@@ -1224,8 +1224,9 @@ public sealed partial class CopilotPageViewModel
 
         // WPF UpdateFileDoc 对齐（冻结 :1056-1062）：输入既不是可用文件、作业码也不是 JSON 时
         // 打 CopilotJsonError 错误日志；已加载状态已在入口作废，Start 将因无作业被拒绝
-        // （对齐 WPF CopilotEmptyError 语义），不再显示成功态提示或静默保留旧作业
-        var jsonError = GetRootText("CopilotJsonError", "解析作业文件错误！");
+        // （对齐 WPF CopilotEmptyError 语义），不再显示成功态提示或静默保留旧作业。
+        // key 用点分命名（旧 ｢CopilotJsonError｣ 在 resx 里不存在，会落到中文兜底）。
+        var jsonError = GetRootText("Copilot.Error.JsonError", "解析作业文件错误！");
         StatusMessage = T("Copilot.Status.LoadCurrentFailed", "读取作业失败。");
         LastErrorMessage = jsonError;
         AddLog(jsonError, "ERROR", showTime: false);

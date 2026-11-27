@@ -329,6 +329,9 @@
   <data name="Copilot.Error.ImportFileRetry" xml:space="preserve">
     <value>导入作业文件失败，请检查路径和 JSON 格式后重试。</value>
   </data>
+  <data name="Copilot.Error.JsonError" xml:space="preserve">
+    <value>解析作业文件错误！</value>
+  </data>
   <data name="Copilot.Error.ListEmptyStageName" xml:space="preserve">
     <value>存在关卡名为空的作业</value>
   </data>

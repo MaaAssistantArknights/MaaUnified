@@ -199,15 +199,29 @@ internal sealed class ToolboxTestFixture : IAsyncDisposable
         public Task<CoreResult<CoreInitializeInfo>> InitializeAsync(CoreInitializeRequest request, CancellationToken cancellationToken = default)
             => Task.FromResult(CoreResult<CoreInitializeInfo>.Ok(new CoreInitializeInfo(request.BaseDirectory, "fake", "fake", request.ClientType)));
 
-        public Task<CoreResult<bool>> ConnectAsync(CoreConnectionInfo connectionInfo, CancellationToken cancellationToken = default)
+        /// <summary>Gets or sets 连接开始的信号；连接阶段停止的场景靠它卡住时间点。</summary>
+        public TaskCompletionSource<bool>? ConnectStarted { get; set; }
+
+        /// <summary>Gets or sets 连接闸门；设置后 ConnectAsync 会等它放行，用来模拟连接中。</summary>
+        public TaskCompletionSource<bool>? ConnectGate { get; set; }
+
+        public async Task<CoreResult<bool>> ConnectAsync(CoreConnectionInfo connectionInfo, CancellationToken cancellationToken = default)
         {
             ConnectCallCount++;
-            if (ForceConnectFailure)
+            ConnectStarted?.TrySetResult(true);
+            if (ConnectGate is { } gate)
             {
-                return Task.FromResult(CoreResult<bool>.Fail(new CoreError(ConnectFailureCode, ConnectFailureMessage)));
+                // 用取消令牌等闸门：连接阶段停止会取消生命周期令牌，这里要能把连接打断，
+                // 才能复现「在途连接被停止顶掉」的真实时序。
+                await gate.Task.WaitAsync(cancellationToken).ConfigureAwait(false);
             }
 
-            return Task.FromResult(CoreResult<bool>.Ok(true));
+            if (ForceConnectFailure)
+            {
+                return CoreResult<bool>.Fail(new CoreError(ConnectFailureCode, ConnectFailureMessage));
+            }
+
+            return CoreResult<bool>.Ok(true);
         }
 
         public Task<CoreResult<int>> AppendTaskAsync(CoreTaskRequest task, CancellationToken cancellationToken = default)

@@ -1459,6 +1459,42 @@ public sealed class TaskQueueG2FeatureTests
     }
 
     [Fact]
+    public async Task StartAsync_WhenStoppedDuringConnect_ShouldNotRaiseConnectFailedDialog()
+    {
+        await using var fixture = await TestFixture.CreateAsync();
+        Assert.True((await fixture.TaskQueue.AddTaskAsync("StartUp", "startup-a")).Success);
+        // 连接挂住，模拟「点了开始、还在连接中」
+        fixture.Bridge.ConnectDelay = TimeSpan.FromSeconds(30);
+        fixture.Bridge.ConnectStarted = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        var raised = new List<DialogErrorRaisedEvent>();
+        fixture.Runtime.DialogFeatureService.ErrorRaised += (_, e) => raised.Add(e);
+        var sharedState = new ConnectionGameSharedStateViewModel
+        {
+            ConnectAddress = TestConnectionFixtureSupport.ReadyConnectAddress,
+            AdbPath = fixture.ReadyAdbPath,
+            RetryOnDisconnected = false,
+            AllowAdbRestart = false,
+            AllowAdbHardRestart = false,
+        };
+        var vm = new TaskQueuePageViewModel(fixture.Runtime, sharedState);
+        await vm.InitializeAsync();
+
+        var startTask = vm.StartAsync();
+        await fixture.Bridge.ConnectStarted.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+        // 连接阶段点停止：在途 Connect 被顶掉，以 superseded 的 ConnectTimeout 返回
+        await vm.ToggleRunAsync();
+        await startTask.WaitAsync(TimeSpan.FromSeconds(10));
+
+        Assert.Empty(raised);
+        Assert.False(vm.IsRunning);
+        Assert.Equal(SessionState.Idle, fixture.Runtime.SessionService.CurrentState);
+        Assert.Equal(0, fixture.Bridge.StartCallCount);
+        Assert.False(vm.HasLastErrorMessage);
+    }
+
+    [Fact]
     public async Task StartAsync_WithNoAppendedTasks_ShouldNotStartSession_LikeWpf()
     {
         // WPF parity: TaskQueueViewModel logs "UnselectedTask", returns to idle and
@@ -1970,7 +2006,7 @@ public sealed class TaskQueueG2FeatureTests
     }
 
     [Fact]
-    public async Task Callback_TaskChainCompleted_ShouldMergeIntoTaskStartCard()
+    public async Task Callback_TaskChainCompleted_ShouldUseSeparateLogCard()
     {
         await using var fixture = await TestFixture.CreateAsync();
         Assert.True((await fixture.TaskQueue.AddTaskAsync("StartUp", "开始唤醒")).Success);
@@ -1990,10 +2026,10 @@ public sealed class TaskQueueG2FeatureTests
             """{"task_chain":"StartUp","task_index":0,"run_id":"run-g2-startup-split"}""",
             DateTimeOffset.UtcNow));
 
-        var card = Assert.Single(vm.LogCards);
-        Assert.Equal(2, card.Items.Count);
-        Assert.Contains("开始任务: 开始唤醒", card.Items[0].Content, StringComparison.Ordinal);
-        Assert.Contains("完成任务: 开始唤醒", card.PrimaryContent, StringComparison.Ordinal);
+        var cards = vm.LogCards;
+        Assert.Equal(2, cards.Count);
+        Assert.Contains("开始任务: 开始唤醒", cards[0].PrimaryContent, StringComparison.Ordinal);
+        Assert.Contains("完成任务: 开始唤醒", cards[1].PrimaryContent, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -2026,7 +2062,7 @@ public sealed class TaskQueueG2FeatureTests
     }
 
     [Fact]
-    public async Task Callback_StageDrops_ShouldMergeIntoCurrentCardSortDropsAndRequestThumbnail()
+    public async Task Callback_StageDrops_ShouldUseSeparateLogCardSortDropsAndRequestThumbnail()
     {
         await using var fixture = await TestFixture.CreateAsync();
         Assert.True((await fixture.TaskQueue.AddTaskAsync("Fight", "fight-a")).Success);
@@ -2048,19 +2084,20 @@ public sealed class TaskQueueG2FeatureTests
 
         Assert.True(await WaitForConditionAsync(() => fixture.Bridge.GetImageCallCount > 0));
 
-        var card = Assert.Single(vm.LogCards);
-        Assert.Equal(2, card.Items.Count);
-        Assert.Equal("开始任务: fight-a", card.Items[0].Content);
-        Assert.Contains("1-7", card.PrimaryContent, StringComparison.Ordinal);
-        Assert.Contains("C : 20k (+2)", card.PrimaryContent, StringComparison.Ordinal);
-        Assert.Contains("B : 3 (+2)", card.PrimaryContent, StringComparison.Ordinal);
-        Assert.Contains("A : 10k (+1)", card.PrimaryContent, StringComparison.Ordinal);
+        var cards = vm.LogCards;
+        Assert.Equal(2, cards.Count);
+        Assert.Equal("开始任务: fight-a", cards[0].PrimaryContent);
+        var drops = cards[1].PrimaryContent;
+        Assert.Contains("1-7", drops, StringComparison.Ordinal);
+        Assert.Contains("C : 20k (+2)", drops, StringComparison.Ordinal);
+        Assert.Contains("B : 3 (+2)", drops, StringComparison.Ordinal);
+        Assert.Contains("A : 10k (+1)", drops, StringComparison.Ordinal);
         Assert.True(
-            card.PrimaryContent.IndexOf("C : 20k (+2)", StringComparison.Ordinal)
-            < card.PrimaryContent.IndexOf("B : 3 (+2)", StringComparison.Ordinal));
+            drops.IndexOf("C : 20k (+2)", StringComparison.Ordinal)
+            < drops.IndexOf("B : 3 (+2)", StringComparison.Ordinal));
         Assert.True(
-            card.PrimaryContent.IndexOf("B : 3 (+2)", StringComparison.Ordinal)
-            < card.PrimaryContent.IndexOf("A : 10k (+1)", StringComparison.Ordinal));
+            drops.IndexOf("B : 3 (+2)", StringComparison.Ordinal)
+            < drops.IndexOf("A : 10k (+1)", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -2102,14 +2139,14 @@ public sealed class TaskQueueG2FeatureTests
             DateTimeOffset.UtcNow));
 
         // WPF: level + " ★ Tags"; >=5 uses RareOperator + Bold, otherwise Info color.
-        var card = Assert.Single(vm.LogCards);
-        Assert.Equal(2, card.Items.Count);
-        var rare = card.Items[0];
+        var cards = vm.LogCards;
+        Assert.Equal(2, cards.Count);
+        var rare = Assert.Single(cards[0].Items);
         Assert.Equal("5 ★ Tags", rare.Content);
         Assert.Equal("RareOperatorLogBrush", rare.Color);
         Assert.True(rare.IsBold);
         Assert.True(rare.IsRareOperatorColor);
-        var normal = card.Items[1];
+        var normal = Assert.Single(cards[1].Items);
         Assert.Equal("3 ★ Tags", normal.Content);
         Assert.Equal("InfoLogBrush", normal.Color);
         Assert.False(normal.IsBold);
@@ -2139,7 +2176,7 @@ public sealed class TaskQueueG2FeatureTests
     }
 
     [Fact]
-    public async Task Callback_MallCompletedLogs_ShouldMergeIntoCurrentCard()
+    public async Task Callback_MallCompletedLogs_ShouldNotStickToPreviousCard()
     {
         await using var fixture = await TestFixture.CreateAsync();
         Assert.True((await fixture.TaskQueue.AddTaskAsync("Mall", "信用收支")).Success);
@@ -2157,11 +2194,17 @@ public sealed class TaskQueueG2FeatureTests
             "SubTaskCompleted",
             """{"task_chain":"Mall","task_index":0,"sub_task":"ProcessTask","details":{"task":"VisitNextBlack"}}""",
             DateTimeOffset.UtcNow));
+        await InvokeCallbackAsync(vm, new CoreCallbackEvent(
+            10003,
+            "TaskChainCompleted",
+            """{"task_chain":"Mall","task_index":0,"run_id":"run-g2-mall-split"}""",
+            DateTimeOffset.UtcNow));
 
-        var card = Assert.Single(vm.LogCards);
-        Assert.Equal(2, card.Items.Count);
-        Assert.Contains("开始任务: 信用收支", card.Items[0].Content, StringComparison.Ordinal);
-        Assert.Contains("完成任务: 访问好友", card.PrimaryContent, StringComparison.Ordinal);
+        Assert.Equal(3, vm.LogCards.Count);
+        Assert.All(vm.LogCards, card => Assert.Single(card.Items));
+        Assert.Contains("开始任务: 信用收支", vm.LogCards[0].PrimaryContent, StringComparison.Ordinal);
+        Assert.Contains("完成任务: 访问好友", vm.LogCards[1].PrimaryContent, StringComparison.Ordinal);
+        Assert.Contains("完成任务: 信用收支", vm.LogCards[2].PrimaryContent, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -3268,9 +3311,12 @@ public sealed class TaskQueueG2FeatureTests
             DateTimeOffset.UtcNow));
         Dispatcher.UIThread.RunJobs(null);
 
-        var card = Assert.Single(vm.LogCards);
-        var completed = card.Items[^1];
+        Assert.Equal(2, vm.LogCards.Count);
+        var completed = Assert.Single(vm.LogCards[^1].Items);
         Assert.Contains("完成任务", completed.Content, StringComparison.Ordinal);
+        // TaskQueue.TaskTime 已有五语言文案；查错 key（旧 ｢TaskTime｣）会静默落到英文兜底。
+        Assert.Contains("用时", completed.Content, StringComparison.Ordinal);
+        Assert.DoesNotContain("(in ", completed.Content, StringComparison.Ordinal);
         Assert.Equal("INFO", completed.Level);
         Assert.False(completed.IsSuccess);
         Assert.Equal(0, fixture.Bridge.GetImageCallCount);

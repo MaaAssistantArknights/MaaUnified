@@ -304,6 +304,9 @@
   <data name="Copilot.Button.PasteSet" xml:space="preserve">
     <value>作業セット</value>
   </data>
+  <data name="Copilot.Error.JsonError" xml:space="preserve">
+    <value>攻略ファイルの解析中にエラーが発生しました！</value>
+  </data>
   <data name="Copilot.Error.ListEmptyStageName" xml:space="preserve">
     <value>ステージ名が空の作業があります</value>
   </data>

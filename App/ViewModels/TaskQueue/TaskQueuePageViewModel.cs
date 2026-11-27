@@ -4360,6 +4360,16 @@ public sealed class TaskQueuePageViewModel : PageViewModelBase
             return true;
         }
 
+        // 用户在一次启动还没落地时点了停止（CancelStartRequest 取消本次启动令牌，并在
+        // 连接阶段取消生命周期操作），在途 Connect 会以 superseded 的 ConnectTimeout 返回。
+        // 这是预期内的手动停止，不该再弹连接失败框。
+        if (cancellationToken.IsCancellationRequested)
+        {
+            Runtime.LogService.Info(
+                $"LinkStart connect for `{scope}` ended because the start request was cancelled by the user; no error dialog is raised.");
+            return false;
+        }
+
         var connectMessage = string.Equals(connectResult.Error?.Code, UiErrorCode.OperationAlreadyRunning, StringComparison.Ordinal)
             ? connectResult.Message
             : BuildConnectFailureMessage(connectResult);
@@ -6770,6 +6780,7 @@ public sealed class TaskQueuePageViewModel : PageViewModelBase
         var logTime = FormatLogTimestamp(timestamp);
         if (string.IsNullOrWhiteSpace(content) && !updateThumbnail)
         {
+            TrimLogCards();
             return;
         }
 
@@ -6777,7 +6788,7 @@ public sealed class TaskQueuePageViewModel : PageViewModelBase
         var splitAfter = splitMode is LogCardSplitMode.After or LogCardSplitMode.Both;
         if (splitBefore)
         {
-            CreateLogCardIfNeeded(forceNew: true);
+            CreateNewLogCard();
         }
 
         TaskQueueLogCardViewModel? card = null;
@@ -6789,9 +6800,13 @@ public sealed class TaskQueuePageViewModel : PageViewModelBase
                 level,
                 color,
                 weight);
-            card = CreateLogCardIfNeeded();
+
+            // 每条日志独占一张卡片（8e94f8e ｢修复日志卡片黏连｣）：合并进上一张卡时，
+            // 卡片左右两侧的起止时间是卡内首末条的，会与它并不属于的日志行视觉对齐。
+            card = CreateNewLogCard();
             card.Append(entry);
             OverlayLogs.Add(entry);
+            TrimOverlayLogs();
             if (publishNotification)
             {
                 // WPF f9c14e0be1: every displayed line is published through
@@ -6818,17 +6833,18 @@ public sealed class TaskQueuePageViewModel : PageViewModelBase
 
         if (splitAfter)
         {
-            CreateLogCardIfNeeded(forceNew: true);
+            CreateNewLogCard();
         }
+
+        TrimLogCards();
     }
 
-    private TaskQueueLogCardViewModel CreateLogCardIfNeeded(bool forceNew = false)
+    /// <summary>
+    /// Creates a fresh log card for the next entry, reusing a trailing empty card
+    /// left by a split so split markers never produce blank cards.
+    /// </summary>
+    private TaskQueueLogCardViewModel CreateNewLogCard()
     {
-        if (!forceNew && LogCards.Count > 0 && LogCards[^1].Items.Count > 0)
-        {
-            return LogCards[^1];
-        }
-
         if (LogCards.Count > 0 && LogCards[^1].Items.Count == 0)
         {
             return LogCards[^1];
@@ -6837,6 +6853,19 @@ public sealed class TaskQueuePageViewModel : PageViewModelBase
         var card = new TaskQueueLogCardViewModel();
         LogCards.Add(card);
         return card;
+    }
+
+    /// <summary>
+    /// Drops the oldest cards once the log holds more than <see cref="MaxLogCards"/> entries:
+    /// one card per entry means card count grows with log volume, and the log list is not
+    /// virtualized.
+    /// </summary>
+    private void TrimLogCards()
+    {
+        while (LogCards.Count > MaxLogCards)
+        {
+            LogCards.RemoveAt(0);
+        }
     }
 
     private TaskQueueLogCardViewModel? FindLatestNonEmptyLogCard()
@@ -6852,6 +6881,11 @@ public sealed class TaskQueuePageViewModel : PageViewModelBase
         return null;
     }
 
+    /// <summary>
+    /// Drops the oldest overlay entries once the overlay log holds more than
+    /// <see cref="MaxOverlayLogs"/> lines; the overlay keeps a shorter tail than the
+    /// main log because it is rendered on top of the game.
+    /// </summary>
     private void TrimOverlayLogs()
     {
         while (OverlayLogs.Count > MaxOverlayLogs)
@@ -7193,8 +7227,10 @@ public sealed class TaskQueuePageViewModel : PageViewModelBase
         if (taskIndex is int index
             && _taskChainStartedAt.Remove(index, out var startedAt))
         {
+            // WPF 8a347797a9 的用时段；本次对齐只接了根文本，key 必须用五语言已有的点分键，
+            // 旧的 ｢TaskTime｣ 在 resx 里不存在，会一直落到英文兜底。
             content += Environment.NewLine + string.Format(
-                GetRootText("TaskTime", "(in {0})"),
+                GetRootText("TaskQueue.TaskTime", "(in {0})"),
                 Stopwatch.GetElapsedTime(startedAt).ToString(@"h\h\ m\m\ s\s"));
         }
 

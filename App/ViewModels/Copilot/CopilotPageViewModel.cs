@@ -932,6 +932,17 @@ public sealed partial class CopilotPageViewModel : PageViewModelBase
             var connectResult = await EnsureConnectedForStartAsync(startToken);
             if (!connectResult.Success)
             {
+                // 启动还没落地时用户点了停止（StopAsync 取消了本次启动令牌），在途 Connect 会以
+                // superseded 的 ConnectTimeout 之类返回。这是预期内的手动停止，不该落成启动失败。
+                if (startToken.IsCancellationRequested)
+                {
+                    Runtime.LogService.Info(
+                        "Copilot start connect ended because the start request was cancelled by the user; no start failure is reported.");
+                    StatusMessage = string.Empty;
+                    LastErrorMessage = string.Empty;
+                    return;
+                }
+
                 StatusMessage = T("Copilot.Status.StartFailed", "启动失败。");
                 LastErrorMessage = connectResult.Message;
                 await RecordFailedResultAsync("Copilot.Start.Connect", connectResult, cancellationToken);

@@ -329,6 +329,9 @@ By pressing ｢Confirm｣, you understand and accept the possible risks.</value>
   <data name="Copilot.Error.ImportFileRetry" xml:space="preserve">
     <value>Failed to import copilot file. Check file path and JSON format.</value>
   </data>
+  <data name="Copilot.Error.JsonError" xml:space="preserve">
+    <value>Copilot JSON Error!</value>
+  </data>
   <data name="Copilot.Error.ListEmptyStageName" xml:space="preserve">
     <value>Found item(s) with empty stage name.</value>
   </data>
