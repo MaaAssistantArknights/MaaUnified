@@ -3,6 +3,13 @@ namespace MAAUnified.Compat.Runtime;
 public static class RuntimeLayout
 {
     public const string RuntimeBinDirectoryName = "bin";
+
+    /// <summary>
+    /// Development-only override for the runtime root. Packaged macOS builds normally use
+    /// <c>~/Library/Application Support/MAAUnified</c>, which is inconvenient when running a
+    /// local <c>.app</c> against the portable <c>publish/</c> data directory.
+    /// </summary>
+    public const string RuntimeRootOverrideEnvironmentVariable = "MAA_UNIFIED_RUNTIME_ROOT";
     public const string MacAppSupportDirectoryName = "MAAUnified";
     public const string MacCoreLibraryFileName = "libMaaCore.dylib";
     public const string MacMaaAdbControlUnitLibraryFileName = "libMaaAdbControlUnit.dylib";
@@ -36,6 +43,11 @@ public static class RuntimeLayout
         string? linuxAppImagePath = null,
         string? linuxAppDirPath = null)
     {
+        if (TryResolveRuntimeRootOverride(out var overriddenRuntimeBaseDirectory))
+        {
+            return overriddenRuntimeBaseDirectory;
+        }
+
         var normalizedExecutableBaseDirectory = NormalizeDirectory(executableBaseDirectory ?? AppContext.BaseDirectory);
         if (IsMacAppContentsMacOsDirectory(normalizedExecutableBaseDirectory))
         {
@@ -118,6 +130,19 @@ public static class RuntimeLayout
         return IsPackagedBinDirectory(normalizedExecutableBaseDirectory)
             ? ResolvePackagedRuntimeBaseDirectory(normalizedExecutableBaseDirectory)
             : normalizedExecutableBaseDirectory;
+    }
+
+    private static bool TryResolveRuntimeRootOverride(out string runtimeBaseDirectory)
+    {
+        runtimeBaseDirectory = string.Empty;
+        var overrideRoot = Environment.GetEnvironmentVariable(RuntimeRootOverrideEnvironmentVariable);
+        if (string.IsNullOrWhiteSpace(overrideRoot))
+        {
+            return false;
+        }
+
+        runtimeBaseDirectory = Path.GetFullPath(overrideRoot.Trim());
+        return true;
     }
 
     public static string ResolveMacApplicationSupportDirectory(string? rootDirectory = null)

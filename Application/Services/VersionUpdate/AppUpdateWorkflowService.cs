@@ -59,7 +59,7 @@ public sealed class AppUpdateWorkflowService
         try
         {
             currentVersion = string.IsNullOrWhiteSpace(currentVersion) ? "unknown" : currentVersion.Trim();
-            if (ShouldSkipUpdateCheckForDebugVersion(currentVersion))
+            if (IsUpdateCheckDisabledByEnvironment() || ShouldSkipUpdateCheckForDebugVersion(currentVersion))
             {
                 return new VersionUpdateCheckResult(
                     Channel: policy.VersionType,
@@ -1527,7 +1527,21 @@ public sealed class AppUpdateWorkflowService
         return true;
     }
 
-    private static bool ShouldSkipUpdateCheckForDebugVersion(string version)
+    /// <summary>
+    /// Local development escape hatch: when set to a truthy value the startup update check is
+    /// skipped entirely. Development builds have no MAAUnified-* release asset to resolve, so
+    /// the check would otherwise always end in "update failed".
+    /// </summary>
+    internal const string SkipUpdateCheckEnvironmentVariable = "MAA_UNIFIED_SKIP_UPDATE_CHECK";
+
+    internal static bool IsUpdateCheckDisabledByEnvironment()
+        => IsTruthy(Environment.GetEnvironmentVariable(SkipUpdateCheckEnvironmentVariable));
+
+    internal static bool IsTruthy(string? value)
+        => !string.IsNullOrWhiteSpace(value)
+            && (value.Trim() is "1" || bool.TryParse(value, out var parsed) && parsed);
+
+    internal static bool ShouldSkipUpdateCheckForDebugVersion(string version)
     {
         if (string.IsNullOrWhiteSpace(version))
         {
