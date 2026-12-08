@@ -78,6 +78,11 @@ case "$platform" in
         printf '%s\n' "$ldd_output" >&2
         exit 1
       fi
+      if [[ "$elf_file" == "${publish_dir%/}/bin/libcoreclrtraceptprovider.so" ]]; then
+        # The .NET LTTng trace provider is optional; the app does not require the
+        # LTTng runtime. Keep checking all other dependencies of this library.
+        ldd_output="$(printf '%s\n' "$ldd_output" | sed -E '/^[[:space:]]*liblttng-ust\.so\.0[[:space:]]*=>[[:space:]]*not found[[:space:]]*$/d')"
+      fi
       if [[ "$ldd_output" == *'not found'* ]]; then
         echo "ELF artifact has an unresolved native dependency: $elf_file" >&2
         printf '%s\n' "$ldd_output" >&2
