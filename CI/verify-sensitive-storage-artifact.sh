@@ -31,6 +31,12 @@ case "$platform" in
         ((sqlcipher_file_count += 1))
       fi
 
+      # These helpers are pushed to the Android device, not loaded on the host.
+      # Exclude even the x86_64 variant: it uses the Android linker, not glibc.
+      case "$candidate" in
+        "${publish_dir%/}"/resource/minitouch/*/minitouch) continue ;;
+      esac
+
       magic="$(LC_ALL=C head -c 4 -- "$candidate")"
       if [[ "$magic" != $'\177ELF' ]]; then
         continue

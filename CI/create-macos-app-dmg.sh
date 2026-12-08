@@ -187,7 +187,7 @@ create_dmg_with_dmgbuild() {
   local dmgbuild_python
 
   if ! dmgbuild_python="$(resolve_dmgbuild_python)"; then
-    echo "dmgbuild is required to create the macOS installer image. Install it with 'python3 -m pip install dmgbuild' or set DMGBUILD_PYTHON." >&2
+    echo "dmgbuild is required to create the macOS installer image. Install it with 'python3 -m pip install -r src/MAAUnified/CI/requirements-dmgbuild.txt' or set DMGBUILD_PYTHON." >&2
     return 1
   fi
 
